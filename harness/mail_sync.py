@@ -13,7 +13,10 @@ from pydantic import BaseModel
 from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 
-from harness.paths import get_db_path, get_env_path, get_state_file
+try:
+    from harness.paths import get_db_path, get_env_path, get_state_file
+except ImportError:
+    from paths import get_db_path, get_env_path, get_state_file
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))

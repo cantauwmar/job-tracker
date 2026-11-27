@@ -16,7 +16,10 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
-from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
+try:
+    from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
+except ImportError:
+    from paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
 
 # Pfade konfigurieren
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

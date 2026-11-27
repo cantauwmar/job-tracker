@@ -631,9 +631,11 @@ def start_scout_endpoint():
 
     scout_script = os.path.join(BASE_DIR, "harness", "scout.py")
     log_f = open(SCOUT_LOG_PATH, "w", encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": BASE_DIR + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")}
     SCOUT_PROCESS = subprocess.Popen(
         [sys.executable, "-u", scout_script],
         cwd=BASE_DIR,
+        env=env,
         stdout=log_f,
         stderr=subprocess.STDOUT,
         start_new_session=True,

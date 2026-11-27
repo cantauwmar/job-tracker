@@ -7,14 +7,24 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 
-from harness.paths import (
-    get_profile_path,
-    get_sources_path,
-    get_state_file,
-    get_uploads_dir,
-    has_real_api_key,
-    resolve_safe_user_file,
-)
+try:
+    from harness.paths import (
+        get_profile_path,
+        get_sources_path,
+        get_state_file,
+        get_uploads_dir,
+        has_real_api_key,
+        resolve_safe_user_file,
+    )
+except ImportError:
+    from paths import (
+        get_profile_path,
+        get_sources_path,
+        get_state_file,
+        get_uploads_dir,
+        has_real_api_key,
+        resolve_safe_user_file,
+    )
 
 
 class SkillEntry(BaseModel):

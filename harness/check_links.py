@@ -9,7 +9,10 @@ from urllib.parse import urljoin, urlparse, urlunparse
 import requests
 from bs4 import BeautifulSoup
 
-from harness.paths import get_db_path
+try:
+    from harness.paths import get_db_path
+except ImportError:
+    from paths import get_db_path
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))

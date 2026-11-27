@@ -13,7 +13,10 @@ from dotenv import load_dotenv
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
-from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, resolve_safe_user_file
+try:
+    from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, resolve_safe_user_file
+except ImportError:
+    from paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, resolve_safe_user_file
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))
