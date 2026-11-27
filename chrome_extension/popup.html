@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      width: 330px;
+      margin: 0;
+      padding: 14px;
+      background: #0b0f17;
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    h1 { font-size: 14px; margin: 0; color: #38bdf8; }
+    .match-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #1b2434;
+      color: #94a3b8;
+      border: 1px solid rgba(255,255,255,0.12);
+      white-space: nowrap;
+    }
+    .match-badge.auto {
+      background: rgba(56, 189, 248, 0.14);
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .match-badge.active {
+      background: rgba(251, 191, 36, 0.12);
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.4);
+    }
+    .match-badge.manual {
+      background: rgba(167, 139, 250, 0.14);
+      color: #c4b5fd;
+      border-color: rgba(167, 139, 250, 0.45);
+    }
+    .app-select {
+      width: 100%;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      background: #141c2b;
+      color: #f1f5f9;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      text-overflow: ellipsis;
+      outline: none;
+    }
+    .app-select:focus {
+      border-color: #38bdf8;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 9px 12px;
+      background: #38bdf8;
+      color: #0b0f17;
+      font-weight: 700;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    .btn-primary:hover { background: #7dd3fc; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+    .btn-sec {
+      padding: 6px 8px;
+      background: #1b2434;
+      color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 11px;
+      text-align: center;
+    }
+    .btn-sec:hover { background: #243044; }
+    .btn-full { grid-column: 1 / -1; border-color: #38bdf8; color: #38bdf8; font-weight: 600; }
+    .btn-done {
+      width: 100%;
+      padding: 7px;
+      background: rgba(52, 211, 153, 0.14);
+      color: #34d399;
+      border: 1px solid #34d399;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .status { font-size: 11px; color: #34d399; min-height: 16px; margin-bottom: 8px; }
+    .kbd {
+      display: inline-block;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 10px;
+      padding: 1px 5px;
+      margin-left: 6px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      vertical-align: middle;
+    }
+    .snippets-fold {
+      margin-top: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      background: #111722;
+      padding: 6px 8px;
+    }
+    .snippets-fold summary {
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+      user-select: none;
+    }
+    .snippets-fold[open] summary { margin-bottom: 8px; color: #e2e8f0; }
+    .snippets-fold .grid { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="header-row">
+    <h1>🚀 Apply-Copilot</h1>
+    <span class="match-badge" id="matchBadge">Lade...</span>
+  </div>
+  <select class="app-select" id="appSelect" aria-label="Bewerbung auswählen">
+    <option value="">Lade Bewerbungen...</option>
+  </select>
+  <div id="pdfStatusBadge" style="font-size:11px; padding:4px 8px; border-radius:4px; background:#1b2434; color:#94a3b8; margin-bottom:8px; border:1px solid rgba(255,255,255,0.08);">Prüfe PDF-Status...</div>
+  <div class="status" id="statusMsg"></div>
+
+  <button class="btn-primary" id="fillBtn">⚡ Formular & PDFs einfügen <kbd class="kbd">F</kbd></button>
+  <button class="btn-sec btn-full" id="mailtoBtn" style="display:none; width:100%; margin-bottom:8px; border-color:#fbbf24; color:#fbbf24;">📧 Mail-Bewerbung öffnen <kbd class="kbd">E</kbd></button>
+  <button class="btn-done" id="markDoneBtn">✅ Als „Beworben“ markieren <kbd class="kbd">M</kbd></button>
+
+  <details class="snippets-fold" id="snippetsFold">
+    <summary>📋 Kopier-Snippets (E-Mail, Telefon, Anschreiben…)</summary>
+    <div class="grid">
+      <button class="btn-sec" id="cpEmail">📋 E-Mail (+jobs)</button>
+      <button class="btn-sec" id="cpPhone">📋 Telefon</button>
+      <button class="btn-sec" id="cpWebsite">📋 Website</button>
+      <button class="btn-sec" id="cpAvail">📋 12–18 h/W</button>
+      <button class="btn-sec btn-full" id="cpWageAnnual">💰 Gehalt (jährlich)</button>
+      <button class="btn-sec btn-full" id="cpCover">📄 Anschreiben kopieren <kbd class="kbd">C</kbd></button>
+    </div>
+  </details>
+
+  <script src="popup.js"></script>
+</body>
+</html>

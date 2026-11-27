@@ -1,33 +1,78 @@
 import os
 import json
 import re
+import time
 import requests
 import subprocess
 import concurrent.futures
 import feedparser
-from typing import Optional, Set
+from bs4 import BeautifulSoup
+from typing import Optional, Set, List, Dict
 from dotenv import load_dotenv
 from google import genai
+from google.genai.types import HttpOptions, HttpRetryOptions
 from pydantic import BaseModel
 
-# 1. Pfade & Gemini-Client Initialisierung
+try:
+    from harness.matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
+    from harness.paths import get_env_path, get_profile_path, get_sources_path, get_state_file
+    from harness.skill_discovery import discover_missing_skills_from_jobs
+except ImportError:
+    from matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
+    from paths import get_env_path, get_profile_path, get_sources_path, get_state_file
+    from skill_discovery import discover_missing_skills_from_jobs
+
+# 1. Pfade & Konfiguration
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ENV_PATH = os.path.join(BASE_DIR, "../.env")
-FEEDS_PATH = os.path.join(BASE_DIR, "feeds.json")
-SEEN_JOBS_FILE = os.path.join(BASE_DIR, "seen_jobs.json")
+ENV_PATH = get_env_path()
+CONFIG_PATH = get_sources_path()
+SEEN_JOBS_FILE = get_state_file("seen_jobs.json")
+WEB_PROFILES_FILE = get_state_file("web_profiles.json")
 
 load_dotenv(ENV_PATH)
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "de,en-US;q=0.7,en;q=0.3"
+}
+
+def _build_client(api_key: Optional[str] = None):
+    key = (api_key if api_key is not None else (os.getenv("GEMINI_API_KEY") or "")).strip()
+    if not key:
+        return None
+    return genai.Client(
+        api_key=key,
+        http_options=HttpOptions(
+            timeout=10000,
+            retry_options=HttpRetryOptions(attempts=1)
+        )
+    )
+
+
+def _get_client():
+    global client
+    if client is None:
+        client = _build_client()
+    if client is None:
+        raise ValueError("GEMINI_API_KEY is not set.")
+    return client
+
+
+# Schneller Client mit 10s Deadline & Fallback-Kaskade gegen 503/Hänger
+client = _build_client()
+CANDIDATE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 # 2. Pydantic-Schema für die LLM-Auswertung
 class JobEvaluation(BaseModel):
     is_match: bool
     company: str
     position: str
-    job_type: str                   # z.B. "IT-Werkstudent", "Standard-Minijob", etc.
-    hourly_wage: Optional[float]    # z.B. 18.5 (oder None falls nicht genannt)
-    hours_per_week: Optional[int]   # z.B. 15
-    location: Optional[str]         # z.B. "Berlin-Mitte"
+    job_type: str                   # z.B. "IT-Werkstudent", "Data-Werkstudent", "Sonstige"
+    hourly_wage: Optional[float]    # z.B. 18.5 (nur falls im Text explizit genannt, sonst None)
+    estimated_wage: Optional[str]   # z.B. "17–20 €/h (Marktüblich Tech Berlin)"
+    hours_per_week: Optional[str]   # z.B. "10–20" oder "15" oder "20"
+    location: Optional[str]         # z.B. "Berlin" oder "Remote"
     reason: str                     # Begründung der Kriterienprüfung
 
 # 3. Hilfsfunktionen: Normalisierung & Persistenter Seen-Cache
@@ -45,6 +90,23 @@ def create_job_signature(company: str, position: str) -> str:
     p = normalize_text(position)
     return f"{c}::{p}"
 
+def normalize_job_type(raw_type: str, position: str = "") -> str:
+    """Mappt freie LLM-Strings und Rollen exakt auf das SQLite/FastAPI Enum"""
+    text = f"{raw_type or ''} {position or ''}".lower()
+    tech_keywords = [
+        "it", "software", "data", "daten", "develop", "entwickl", "tech", "web",
+        "cloud", "qa", "support", "engineer", "helpdesk", "code", "admin", "ai",
+        "ki", "comput", "robot", "network", "system", "programm", "digital", "integrat", "crm"
+    ]
+    if any(k in text for k in tech_keywords):
+        return "IT-Werkstudent"
+    elif "mini" in text:
+        return "Standard-Minijob"
+    elif any(k in text for k in ["werkstudent", "student", "working student"]):
+        return "Werkstudent (Non-IT)"
+    else:
+        return "Sonstige"
+
 def load_seen_cache() -> dict:
     """Lädt bereits geprüfte URLs und Signaturen aus seen_jobs.json"""
     if os.path.exists(SEEN_JOBS_FILE):
@@ -60,101 +122,648 @@ def save_seen_cache(seen_data: dict):
     with open(SEEN_JOBS_FILE, "w", encoding="utf-8") as f:
         json.dump(seen_data, f, indent=2, ensure_ascii=False)
 
-# 4. LLM-Bewertungsfunktion
-def evaluate_job(raw_text: str) -> JobEvaluation:
+def load_config() -> dict:
+    """Lädt die Plattform- und Kriterien-Konfiguration aus sources_config.json"""
+    default_config = {
+        "settings": {
+            "min_hourly_wage": 16.5,
+            "target_roles": "Informatik, Softwareentwicklung, Web Development, Data Science / Engineering, QA / Testing, IT-Support",
+            "forbidden_fields": "Germanistik, Jura, Medizin, Pflege, Call Center, Telesales, Rezeption",
+            "location": "Berlin oder Remote"
+        },
+        "platforms": []
+    }
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            print(f"⚠️ Konnte sources_config.json nicht lesen: {e}. Verwende Defaults.")
+    return default_config
+
+def load_profile() -> dict:
+    """Lädt Profilangaben aus profile.json (Fallback: profile.example.json)."""
+    candidates = []
+    if os.getenv("JOB_TRACKER_DATA_DIR"):
+        candidates.append(get_profile_path())
+    candidates.extend([os.path.join(BASE_DIR, "profile.json"), os.path.join(BASE_DIR, "profile.example.json")])
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
+    return {}
+
+
+# 4. LLM-Bewertungsfunktion mit Fallback-Kaskade & scharfem Informatik-Filter
+def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation]:
+    settings = settings or {}
+    profile = load_profile()
+    candidate_name = profile.get("first_name") or "den Kandidaten"
+    degree = profile.get("degree") or "Informatik-Student"
+    university = profile.get("university") or "einer Universität"
+
+    min_wage = settings.get("min_hourly_wage", 16.5)
+    target_roles = settings.get("target_roles", "Informatik, Softwareentwicklung, Web Development, Data Science, QA/Testing, IT-Support")
+    forbidden = settings.get("forbidden_fields", "Germanistik, Jura, Medizin, Pflege, Call Center, Telesales, Rezeption, reines Text-Lektorat")
+    location = settings.get("location", "Berlin oder Remote")
+
     prompt = f"""
-    Analysiere folgende Stellenanzeige für einen Berliner Informatik-Studenten.
-    
-    Such-Kriterien:
-    - Mindestens 17 bis 18 Euro pro Stunde (oder keine Angabe, dann None)
-    - 12 bis 18 Wochenstunden (Werkstudent)
-    - Standort: Berlin oder Remote
-    - Rollen: Softwareentwicklung, IT-Support/Admin, Data Science/Pipelines oder gut dotierte Nebenjobs
-    
+    Du bist ein extrem sorgfältiger Bewerbungs-Scout für {candidate_name}, studierend im Studiengang {degree} an der {university}.
+    Prüfe die folgende Stellenanzeige objektiv und entscheide, ob es sich um einen passenden Job handelt.
+
+    KANDIDATEN-PROFIL:
+    - Studiengang: {degree}, {university}.
+    - Gesuchte Aufgabenbereiche: {target_roles}.
+    - Zeitmodell: Werkstudent (10–20h/Woche) oder flexible studentische Nebentätigkeit.
+    - Standort: {location}.
+
+    STRIKTE AUSSCHLUSS-REGELN (is_match = false):
+    1. Fachfremde Studiengänge gefordert:
+       - Wenn die Stelle explizit {forbidden} verlangt, ist das KEIN Match!
+       - ACHTUNG BEI KI-JOBS: Wenn ein Job "KI-Texting", "KI-Prompting" oder "KI-Training" heißt, aber explizit Germanistik, Linguistik oder Jura fordert und nur reines Texten/Lektorieren beinhaltet -> SOFORT ABLEHNEN (is_match = false)!
+    2. Nicht-technische Aushilfstätigkeiten:
+       - Call Center, Telefonie/Telesales, Rezeption in Arztpraxen/Hotels, Kellnern/Gastronomie, Flyerverteilung, reines Lektorat -> KEIN Match.
+    3. Vollzeit- oder Senior-Positionen:
+       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder 40h/Woche Vollzeitstellen -> KEIN Match.
+    4. Schlechter Stundenlohn:
+       - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.
+
+    MATCH-BEDINGUNGEN (is_match = true):
+    - Werkstudentenstellen im Bereich Softwareentwicklung, Web/Backend/Frontend, Data Engineering/Science, IT-Support/Helpdesk, QA/Testing, Cloud/Sysadmin, oder KI-Entwicklung mit echtem Coding.
+    - Falls KEIN Stundenlohn im Text steht (Standard bei ca. 80% der Werkstudentenstellen), setze hourly_wage = None, gib bei estimated_wage eine realistische Spanne an (z.B. "17–20 €/h") und schließe die Stelle NICHT aus.
+
+    FELD-EXTRAKTION (WICHTIG):
+    - hourly_wage: Falls irgendwo im Text ein konkreter Stundenlohn steht (z.B. "17 Euro pro Stunde", "18,50 €/h"), trage exakt die Zahl als Float (17.0) ein!
+    - hours_per_week: Extrahiere die Wochenstunden als Textstring (z.B. "10–20" oder "15–20" oder "20").
+
     Stellenanzeige:
     {raw_text}
     """
-    response = client.models.generate_content(
-        model="gemini-3.1-flash-lite",
-        contents=prompt,
-        config={
-            "response_mime_type": "application/json",
-            "response_schema": JobEvaluation
-        }
-    )
-    return JobEvaluation.model_validate_json(response.text)
+    active_client = _get_client()
+    for model_name in CANDIDATE_MODELS:
+        try:
+            response = active_client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": JobEvaluation
+                }
+            )
+            return JobEvaluation.model_validate_json(response.text)
+        except Exception as e:
+            err_msg = str(e)
+            if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
+                print(f"⏳ Rate Limit erreicht (429). Pausiere 10s...")
+                time.sleep(10)
+            elif "503" in err_msg or "UNAVAILABLE" in err_msg:
+                print(f"⚠️ {model_name} ausgelastet (503). Versuche Fallback-Modell...")
+            elif "DEADLINE" in err_msg or "Timeout" in err_msg or "timeout" in err_msg:
+                print(f"⏱️ {model_name} Timeout (>10s). Versuche Fallback-Modell...")
+            else:
+                print(f"⚠️ {model_name} Hinweis ({type(e).__name__}). Versuche Fallback...")
+            continue
+    return None
 
 # 5. Tracker API & Benachrichtigung
-def save_to_tracker(eval_data: JobEvaluation, job_url: str):
+def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
+    clean_company = (eval_data.company or "Unbekannt").strip()
+    clean_position = (eval_data.position or "Werkstudent").strip()
+    clean_job_type = normalize_job_type(eval_data.job_type, eval_data.position)
+    clean_location = (eval_data.location or "Berlin").strip()
+    clean_url = job_url.strip() if job_url else None
+
+    # Falls kein exakter Stundenlohn genannt war, Marktschätzung in die Notiz schreiben
+    notes = eval_data.reason
+    if not eval_data.hourly_wage and eval_data.estimated_wage:
+        notes = f"💡 Marktschätzung: {eval_data.estimated_wage} | {notes}"
+
+    # Volltext-Skills für präzises Matching & Badges anhängen
+    skills = extract_skills(f"{clean_position} {notes} {raw_text}")
+    if skills:
+        notes = f"{notes} | 🛠️ Tech-Stack: {', '.join(skills)}"
+
+    if is_agency_posting(clean_company, clean_position, notes, clean_url or ""):
+        notes = f"⚠️ Personalvermittler | {notes}"
+
     payload = {
-        "company": eval_data.company,
-        "position": eval_data.position,
-        "job_type": eval_data.job_type,
+        "company": clean_company,
+        "position": clean_position,
+        "job_type": clean_job_type,
         "hourly_wage": eval_data.hourly_wage,
-        "hours_per_week": eval_data.hours_per_week or 15,
-        "location": eval_data.location,
-        "job_url": job_url,
+        "hours_per_week": str(eval_data.hours_per_week) if eval_data.hours_per_week else "15–20",
+        "location": clean_location,
+        "job_url": clean_url,
         "status": "Entwurf",
-        "notes": eval_data.reason
+        "notes": notes
     }
     try:
-        requests.post("http://localhost:8000/api/applications", json=payload, timeout=5)
+        r = requests.post("http://localhost:8000/api/applications", json=payload, timeout=5)
+        if r.status_code == 201:
+            print(f"📥 Gespeichert im Tracker: {clean_company} - {clean_position}")
+        else:
+            print(f"⚠️ Tracker API Antwort ({r.status_code}): {r.text[:120]}")
     except Exception as e:
         print(f"⚠️ Konnte Stelle nicht im Tracker speichern: {e}")
 
 def notify(title: str, message: str):
-    try:
-        subprocess.run(["notify-send", title, message], check=False)
-    except Exception:
-        pass
+    import shutil
+    if shutil.which("notify-send"):
+        try:
+            subprocess.run(["notify-send", title, message], check=False)
+        except Exception:
+            pass
 
-# 6. Multi-Worker Feed-Fetching
-def fetch_feed_items(feed_source: dict) -> list[dict]:
-    """Worker-Funktion: Liest einen einzelnen Feed parallel ein"""
-    print(f"📡 Worker scannt: {feed_source.get('name')}...")
+# 6. Plattform-spezifische Worker
+
+def fetch_worker_stepstone(platform_cfg: dict) -> List[dict]:
+    """Scrapt Werkstudent Informatik Stellen von StepStone mit Multi-Page-Support"""
+    base_url = platform_cfg.get("search_url", "https://www.stepstone.de/jobs/werkstudent-informatik/in-berlin")
+    pages = platform_cfg.get("pages", 3)
+    max_items = platform_cfg.get("max_items", 75)
+    items = []
+    print(f"Worker StepStone scannt {pages} Suchseiten...")
+    for p in range(1, pages + 1):
+        url = f"{base_url}?page={p}"
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=10)
+            if r.status_code != 200:
+                continue
+            soup = BeautifulSoup(r.text, "html.parser")
+            articles = soup.find_all("article")
+            for a in articles:
+                link_tag = None
+                for l in a.find_all("a", href=True):
+                    if "/stellenangebote--" in l["href"]:
+                        link_tag = l
+                        break
+                if not link_tag:
+                    continue
+                href = link_tag["href"]
+                if href.startswith("/"):
+                    href = "https://www.stepstone.de" + href
+                title = link_tag.get_text(strip=True)
+                snippet = a.get_text(separator=" | ", strip=True)
+
+                # Vollständigen Inseratstext inkl. Vergütung & Arbeitszeit aus StepStones JSON-LD laden
+                full_desc = snippet
+                try:
+                    dr = requests.get(href, headers=HEADERS, timeout=5)
+                    if dr.status_code == 200:
+                        dsoup = BeautifulSoup(dr.text, "html.parser")
+                        for s in dsoup.find_all("script", type="application/ld+json"):
+                            try:
+                                jdata = json.loads(s.string)
+                                if jdata.get("@type") == "JobPosting":
+                                    raw_d = jdata.get("description", "")
+                                    full_desc = BeautifulSoup(raw_d, "html.parser").get_text(separator=" ", strip=True)[:3500]
+                                    break
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
+                items.append({
+                    "title": title,
+                    "link": href,
+                    "description": full_desc,
+                    "source": platform_cfg.get("name", "StepStone")
+                })
+                if len(items) >= max_items:
+                    return items
+        except Exception as e:
+            print(f"Fehler bei StepStone Seite {p}: {e}")
+    return items
+
+def fetch_worker_xing(platform_cfg: dict) -> List[dict]:
+    """Scrapt Werkstudent Informatik Stellen direkt von Xing"""
+    url = platform_cfg.get("search_url", "https://www.xing.com/jobs/search?keywords=Werkstudent%20Informatik&location=Berlin")
+    max_items = platform_cfg.get("max_items", 40)
     items = []
     try:
-        feed = feedparser.parse(feed_source.get("feed_url"))
-        for entry in feed.entries[:15]:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("article"):
+                l = a.find("a", href=True)
+                if not l:
+                    continue
+                href = l["href"]
+                if href.startswith("/"):
+                    href = "https://www.xing.com" + href
+                text = a.get_text(separator=" | ", strip=True)
+                title = l.get_text(strip=True) or text.split("|")[0].strip()
+                items.append({
+                    "title": title,
+                    "link": href,
+                    "description": text,
+                    "source": platform_cfg.get("name", "Xing")
+                })
+                if len(items) >= max_items:
+                    break
+    except Exception as e:
+        print(f"Fehler bei Xing Worker: {e}")
+    return items
+
+def fetch_worker_stellenwerk(platform_cfg: dict) -> List[dict]:
+    """Scrapt studentische Stellen von Stellenwerk Berlin inkl. Abruf der Detailseiten"""
+    url = platform_cfg.get("url", "https://www.stellenwerk.de/berlin")
+    max_items = platform_cfg.get("max_items", 25)
+    fetch_details = platform_cfg.get("fetch_details", True)
+    items = []
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            candidate_links = []
+            for a in soup.find_all("a", href=True):
+                href = a["href"]
+                if href.startswith("/berlin/") and not href.startswith("/berlin/events") and href != "/berlin/":
+                    candidate_links.append((href, a.get_text(separator=" | ", strip=True)))
+
+            for href, summary_text in candidate_links[:max_items]:
+                full_url = "https://www.stellenwerk.de" + href
+                detail_text = summary_text
+                # Detailseite laden, damit geforderte Studiengänge (z.B. Germanistik vs. Informatik) sichtbar sind
+                if fetch_details:
+                    try:
+                        dr = requests.get(full_url, headers=HEADERS, timeout=5)
+                        if dr.status_code == 200:
+                            dsoup = BeautifulSoup(dr.text, "html.parser")
+                            main_elem = dsoup.find("main") or dsoup.body
+                            detail_text = main_elem.get_text(separator=" ", strip=True)[:2500]
+                    except Exception:
+                        pass
+
+                title = summary_text.split("|")[0].strip()
+                items.append({
+                    "title": title,
+                    "link": full_url,
+                    "description": detail_text,
+                    "source": platform_cfg.get("name", "Stellenwerk Berlin")
+                })
+    except Exception as e:
+        print(f"Fehler bei Stellenwerk Worker: {e}")
+    return items[:max_items]
+
+def fetch_worker_studentjob(platform_cfg: dict) -> List[dict]:
+    """Scrapt Werkstudenten- und Nebenjobs von StudentJob Berlin"""
+    url = platform_cfg.get("url", "https://www.studentjob.de/nebenjob/berlin")
+    max_items = platform_cfg.get("max_items", 30)
+    items = []
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a["href"]
+                if "/stellenangebote/" in href:
+                    full_url = "https://www.studentjob.de" + href if href.startswith("/") else href
+                    text = a.get_text(separator=" | ", strip=True)
+                    items.append({
+                        "title": text.split("|")[0].strip(),
+                        "link": full_url,
+                        "description": text,
+                        "source": platform_cfg.get("name", "StudentJob Berlin")
+                    })
+    except Exception as e:
+        print(f"Fehler bei StudentJob Worker: {e}")
+    return items[:max_items]
+
+def fetch_worker_arbeitnow(platform_cfg: dict) -> List[dict]:
+    """Fragt die offizielle JSON API von Arbeitnow ab mit Multi-Page & Volltext-Extraktion"""
+    api_url = platform_cfg.get("api_url", "https://www.arbeitnow.com/api/job-board-api")
+    pages = platform_cfg.get("pages", 3)
+    max_items = platform_cfg.get("max_items", 60)
+    keywords = [k.lower() for k in platform_cfg.get("keywords", ["berlin", "werkstudent", "student"])]
+    items = []
+    try:
+        for p in range(1, pages + 1):
+            page_url = f"{api_url}?page={p}"
+            r = requests.get(page_url, timeout=10)
+            if r.status_code != 200:
+                continue
+            data = r.json().get("data", [])
+            for j in data:
+                loc = (j.get("location") or "").lower()
+                title = (j.get("title") or "").lower()
+                tags = [t.lower() for t in (j.get("tags") or [])]
+                job_types = [jt.lower() for jt in (j.get("job_types") or [])]
+
+                # Strikter Vorab-Filter: Senior/Medior/Berufserfahrene Stellen ohne Studentenbezug überspringen
+                is_student_role = any(k in title for k in ["werkstudent", "student", "working student", "intern", "praktik", "junior", "trainee"])
+                is_senior_role = any(s in title for s in ["senior", "lead", "principal", "director", "head of", "medior"]) or "berufserfahren" in job_types
+                if is_senior_role and not is_student_role:
+                    continue
+
+                matches_kw = any(k in title or any(k in t for t in tags) for k in keywords)
+                matches_loc = "berlin" in loc or "remote" in loc
+
+                if matches_kw or matches_loc:
+                    company = j.get("company_name", "")
+                    loc_val = j.get("location", "")
+                    tags_str = ", ".join(j.get("tags") or [])
+                    job_types_str = ", ".join(j.get("job_types") or [])
+
+                    # Vollständigen Inseratstext sauber als Plaintext aufbereiten
+                    raw_html = j.get("description", "")
+                    clean_desc = BeautifulSoup(raw_html, "html.parser").get_text(separator=" ", strip=True)[:2500] if raw_html else ""
+
+                    items.append({
+                        "title": j.get("title", ""),
+                        "link": j.get("url", ""),
+                        "description": f"Firma: {company} | Ort: {loc_val} | Typen: {job_types_str} | Tags: {tags_str}\n\nInserats-Text:\n{clean_desc}",
+                        "source": platform_cfg.get("name", "Arbeitnow")
+                    })
+                    if len(items) >= max_items:
+                        return items
+    except Exception as e:
+        print(f"Fehler bei Arbeitnow Worker: {e}")
+    return items[:max_items]
+
+def fetch_worker_rss(platform_cfg: dict) -> List[dict]:
+    """Generischer RSS-Worker für Standard-Feeds mit sauberer Textaufbereitung"""
+    feed_url = platform_cfg.get("feed_url")
+    max_items = platform_cfg.get("max_items", 20)
+    items = []
+    if not feed_url:
+        return items
+    try:
+        feed = feedparser.parse(feed_url, request_headers=HEADERS)
+        for entry in feed.entries[:max_items]:
+            raw_desc = getattr(entry, "summary", "") or getattr(entry, "description", "")
+            clean_desc = BeautifulSoup(raw_desc, "html.parser").get_text(separator=" ", strip=True)[:2000] if raw_desc else ""
             items.append({
                 "title": getattr(entry, "title", ""),
                 "link": getattr(entry, "link", ""),
-                "description": getattr(entry, "summary", "") or getattr(entry, "description", ""),
-                "source": feed_source.get("name")
+                "description": clean_desc,
+                "source": platform_cfg.get("name", "RSS Feed")
             })
     except Exception as e:
-        print(f"⚠️ Fehler beim Feed {feed_source.get('name')}: {e}")
+        print(f"Fehler bei RSS Feed {platform_cfg.get('name')}: {e}")
     return items
 
-def run_multi_worker_scout() -> list[dict]:
-    # Falls noch keine feeds.json existiert, feed_finder anwerfen
-    if not os.path.exists(FEEDS_PATH):
-        print("🔍 Keine feeds.json gefunden. Starte feed_finder...")
-        import feed_finder
-        feed_finder.discover_feeds()
+class WebBoardProfile(BaseModel):
+    job_link_css: str
+    href_regex: Optional[str] = None
+    exclude_href_regex: Optional[str] = None
+    item_container_css: Optional[str] = None
+    notes: str = ""
 
-    with open(FEEDS_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
-        sources = data.get("sources", [])
 
+_NAV_TEXT_SKIP_RX = re.compile(
+    r"^(nach\s+branchen|nach\s+bundesl|jobs\s+per\s+e-?mail|jobs\s*&\s*more|suchagent|merkliste|"
+    r"login|anmelden|registrieren|impressum|datenschutz|kontakt|agb|hilfe|faq|weiter|zurück|\d+)$",
+    re.IGNORECASE,
+)
+
+
+def _load_web_profiles() -> dict:
+    if os.path.exists(WEB_PROFILES_FILE):
+        try:
+            with open(WEB_PROFILES_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+        except Exception:
+            pass
+    return {}
+
+
+def _save_web_profiles(profiles: dict):
+    with open(WEB_PROFILES_FILE, "w", encoding="utf-8") as f:
+        json.dump(profiles, f, indent=2, ensure_ascii=False)
+
+
+def _discover_web_profile(url: str, html_text: str) -> Optional[WebBoardProfile]:
+    soup = BeautifulSoup(html_text, "html.parser")
+    for tag in soup.find_all(["script", "style", "noscript", "svg", "header", "nav", "footer"]):
+        tag.decompose()
+    root = soup.find("main") or soup.body or soup
+
+    samples = []
+    seen_hrefs: Set[str] = set()
+    for a in root.find_all("a", href=True):
+        href = a["href"].strip()
+        text = a.get_text(" ", strip=True)
+        if not href or href.startswith("#") or href.startswith("javascript:") or len(text) < 4:
+            continue
+        if href in seen_hrefs:
+            continue
+        seen_hrefs.add(href)
+        parent = a.parent
+        p_cls = ".".join((parent.get("class") or [])[:2]) if parent else ""
+        a_cls = ".".join((a.get("class") or [])[:2])
+        p_tag = f"{parent.name}.{p_cls}" if (parent and p_cls) else (parent.name if parent else "")
+        a_tag = f"a.{a_cls}" if a_cls else "a"
+        samples.append(f"{p_tag} > {a_tag} | href={href[:110]} | text={text[:75]}")
+        if len(samples) >= 70:
+            break
+
+    if not samples:
+        return None
+
+    prompt = (
+        f"Analysiere die Link-Struktur der Jobbörse {url} und bestimme den exakten CSS-Selektor "
+        f"und optionalen href-Regex, der AUSSCHLIESSLICH einzelne konkrete Stellenanzeigen erfasst "
+        f"(KEINE Kategorien, Bundesländer, Branchen, Pagination, Suchagenten, Newsletter, Login oder Menüpunkte).\n\n"
+        f"Links im Hauptbereich:\n" + "\n".join(samples)
+    )
+    try:
+        active_client = _get_client()
+    except Exception:
+        return None
+
+    for model_name in CANDIDATE_MODELS:
+        try:
+            res = active_client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": WebBoardProfile,
+                },
+            )
+            return WebBoardProfile.model_validate_json(res.text)
+        except Exception:
+            continue
+    return None
+
+
+def _extract_with_profile(
+    url: str, html_text: str, profile: WebBoardProfile, max_items: int, source_name: str
+) -> List[dict]:
+    from urllib.parse import urljoin
+    soup = BeautifulSoup(html_text, "html.parser")
+    for tag in soup.find_all(["script", "style", "noscript", "svg", "header", "nav", "footer"]):
+        tag.decompose()
+    root = soup.find("main") or soup.body or soup
+
+    try:
+        candidates = root.select(profile.job_link_css) if profile.job_link_css else root.find_all("a", href=True)
+    except Exception:
+        candidates = root.find_all("a", href=True)
+
+    href_rx = re.compile(profile.href_regex, re.IGNORECASE) if profile.href_regex else None
+    excl_rx = re.compile(profile.exclude_href_regex, re.IGNORECASE) if profile.exclude_href_regex else None
+
+    items: List[dict] = []
+    seen: Set[str] = set()
+    for elem in candidates:
+        a = elem if elem.name == "a" else elem.find("a", href=True)
+        if not a or not a.get("href"):
+            continue
+        raw_href = a["href"].strip()
+        href = urljoin(url, raw_href)
+        if href in seen or not href.startswith("http"):
+            continue
+        if href_rx and not href_rx.search(raw_href) and not href_rx.search(href):
+            continue
+        if excl_rx and (excl_rx.search(raw_href) or excl_rx.search(href)):
+            continue
+        title = a.get_text(" ", strip=True)
+        if len(title) < 6 or len(title) > 160 or _NAV_TEXT_SKIP_RX.search(title):
+            continue
+        seen.add(href)
+
+        container = None
+        if profile.item_container_css:
+            try:
+                container = a.find_parent(lambda t: t in root.select(profile.item_container_css))
+            except Exception:
+                container = None
+        container = container or a.find_parent("article") or a.parent
+        desc = container.get_text(" | ", strip=True)[:1500] if container else title
+
+        # Detailseite kurz laden für echte Stellenbeschreibung statt nur Link-Titel
+        try:
+            dr = requests.get(href, headers=HEADERS, timeout=5)
+            if dr.status_code == 200:
+                dsoup = BeautifulSoup(dr.text, "html.parser")
+                for t in dsoup.find_all(["script", "style", "nav", "header", "footer"]):
+                    t.decompose()
+                dmain = dsoup.find("main") or dsoup.body
+                if dmain:
+                    detail_txt = dmain.get_text(" ", strip=True)[:2500]
+                    if len(detail_txt) > len(desc):
+                        desc = detail_txt
+        except Exception:
+            pass
+
+        items.append({"title": title, "link": href, "description": desc, "source": source_name})
+        if len(items) >= max_items:
+            break
+    return items
+
+
+def fetch_worker_web(platform_cfg: dict) -> List[dict]:
+    url = (platform_cfg.get("url") or platform_cfg.get("search_url") or "").strip()
+    max_items = platform_cfg.get("max_items", 25)
+    source_name = platform_cfg.get("name", "Online-Jobbörse")
+    if not url:
+        return []
+
+    low = url.lower()
+    if "stepstone.de" in low:
+        return fetch_worker_stepstone({**platform_cfg, "search_url": url})
+    if "xing.com" in low:
+        return fetch_worker_xing({**platform_cfg, "search_url": url})
+    if "stellenwerk.de" in low:
+        return fetch_worker_stellenwerk({**platform_cfg, "url": url})
+    if "studentjob.de" in low:
+        return fetch_worker_studentjob({**platform_cfg, "url": url})
+    if "arbeitnow.com/api" in low:
+        return fetch_worker_arbeitnow({**platform_cfg, "api_url": url})
+
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code != 200:
+            return []
+        html_text = r.text
+    except Exception as e:
+        print(f"Fehler bei Online-Jobbörse {source_name}: {e}")
+        return []
+
+    profile_key = platform_cfg.get("id") or re.sub(r"[^a-z0-9]+", "_", low.split("#")[0])
+    profiles = _load_web_profiles()
+    profile: Optional[WebBoardProfile] = None
+
+    if profile_key in profiles:
+        try:
+            profile = WebBoardProfile.model_validate(profiles[profile_key])
+            print(f"♻️ Nutze gespeichertes Scraper-Profil für {source_name}: css='{profile.job_link_css}' href='{profile.href_regex}'")
+        except Exception:
+            profile = None
+
+    if profile is not None:
+        items = _extract_with_profile(url, html_text, profile, max_items, source_name)
+        if items:
+            return items
+        print(f"⚠️ Gespeichertes Profil für {source_name} lieferte 0 Treffer — analysiere Struktur neu...")
+
+    discovered = _discover_web_profile(url, html_text)
+    if discovered:
+        profiles[profile_key] = discovered.model_dump()
+        _save_web_profiles(profiles)
+        print(f"🧠 Neues Portal '{source_name}' analysiert & gespeichert: css='{discovered.job_link_css}' | href='{discovered.href_regex}'")
+        return _extract_with_profile(url, html_text, discovered, max_items, source_name)
+
+    return []
+
+
+def dispatch_worker(platform_cfg: dict) -> List[dict]:
+    """Wählt den passenden Scraper basierend auf dem Typ"""
+    ptype = platform_cfg.get("type", "rss").lower()
+    name = platform_cfg.get("name", "Unbekannt")
+    print(f"Worker gestartet: {name} ({ptype})...")
+
+    if ptype == "stepstone":
+        return fetch_worker_stepstone(platform_cfg)
+    elif ptype == "xing":
+        return fetch_worker_xing(platform_cfg)
+    elif ptype == "stellenwerk":
+        return fetch_worker_stellenwerk(platform_cfg)
+    elif ptype == "studentjob":
+        return fetch_worker_studentjob(platform_cfg)
+    elif ptype == "arbeitnow":
+        return fetch_worker_arbeitnow(platform_cfg)
+    elif ptype == "rss":
+        return fetch_worker_rss(platform_cfg)
+    elif ptype == "web":
+        return fetch_worker_web(platform_cfg)
+    else:
+        print(f"⚠️ Unbekannter Worker-Typ: {ptype} für {name}")
+        return []
+
+def run_multi_worker_scout(config: dict) -> List[dict]:
+    platforms = [p for p in config.get("platforms", []) if p.get("enabled", True)]
     all_jobs = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-        results = executor.map(fetch_feed_items, sources)
+
+    print(f"Starte {len(platforms)} aktivierte Plattform-Worker parallel...")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+        results = executor.map(dispatch_worker, platforms)
         for job_list in results:
             all_jobs.extend(job_list)
 
-    print(f"📦 Insgesamt {len(all_jobs)} Inserate aus allen Feeds gesammelt.")
+    print(f"Insgesamt {len(all_jobs)} Inserate aus allen Plattformen gesammelt.")
     return all_jobs
 
 # 7. Orchestrator Main
 def main():
-    print("🚀 Starte Job-Scout mit persistentem Deduplikations-Cache...")
-    
+    print("=" * 60)
+    print("🤖 Starte Autonomen Job-Scout für Werkstudenten-Stellen")
+    print("=" * 60)
+
+    config = load_config()
+    settings = config.get("settings", {})
+
     seen_cache = load_seen_cache()
     seen_urls: Set[str] = set(seen_cache.get("urls", []))
     seen_signatures: Set[str] = set(seen_cache.get("signatures", []))
 
-    # Bekannte Stellen auch aus der DB synchronisieren
+    # Bekannte Stellen auch aus der lokalen Job-Tracker DB synchronisieren
     try:
         r = requests.get("http://localhost:8000/api/applications", timeout=5)
         if r.status_code == 200:
@@ -164,39 +773,60 @@ def main():
                 if app.get("company") and app.get("position"):
                     seen_signatures.add(create_job_signature(app["company"], app["position"]))
     except Exception:
-        print("ℹ️ Lokaler Job-Tracker nicht aktiv oder leer. Verwende lokalen Cache.")
+        print("Lokaler Job-Tracker nicht aktiv oder leer. Verwende lokalen Cache.")
 
-    jobs = run_multi_worker_scout()
+    jobs = run_multi_worker_scout(config)
     new_matches = 0
+    evaluated_count = 0
+    prefiltered_count = 0
+    new_job_snippets: List[str] = []
 
     for job in jobs:
         url = job.get("link", "").strip()
         title = job.get("title", "").strip()
+        source = job.get("source", "Portal")
 
-        # Stufe 1 Filter: URL bereits in der Vergangenheit gesehen (egal ob Match oder Reject)?
+        # Stufe 1 Filter: URL bereits in der Vergangenheit gesehen?
         if url and url in seen_urls:
             continue
 
-        # Stufe 1b Filter: Grober Vorab-Check auf den Titel
+        # Stufe 1b Filter: Grober Vorab-Check auf den Titel gegen Duplikate
         norm_title = normalize_text(title)
         if any(norm_title and norm_title in sig for sig in seen_signatures):
-            print(f"⏭️ Überspringe Portal-Duplikat: {title[:50]}...")
+            print(f"Überspringe Portal-Duplikat: {title[:50]}...")
             if url:
                 seen_urls.add(url)
             continue
 
-        print(f"\n🧠 Prüfe neue Stelle mit Gemini: {title[:55]}...")
-        raw_text = f"Titel: {title}\nQuelle: {job.get('source')}\nBeschreibung: {job.get('description')}"
+        # Stufe 1c Filter: Deterministischer Regex-Pre-Filter (0 ms, spart LLM-Quota)
+        passed, reject_reason = pre_filter_job(
+            title=title,
+            description=job.get("description", ""),
+            company=job.get("company", ""),
+        )
+        if not passed:
+            prefiltered_count += 1
+            print(f"🚫 Pre-Filter [{source}]: '{title[:50]}' verworfen ({reject_reason})")
+            if url:
+                seen_urls.add(url)
+            continue
+
+        print(f"\n[{source}] Prüfe neue Stelle mit Gemini: {title[:55]}...")
+        raw_text = f"Titel: {title}\nQuelle: {source}\nLink: {url}\nBeschreibung:\n{job.get('description', '')}"
 
         try:
-            evaluation = evaluate_job(raw_text)
-            
+            evaluated_count += 1
+            evaluation = evaluate_job(raw_text, settings=settings)
+            if not evaluation:
+                print(f"⚠️ Konnte Stelle nicht bewerten (Modelle temporär nicht erreichbar). Überspringe.")
+                continue
+
             # Signatur aus vom Modell extrahierter Firma + Rolle
             sig = create_job_signature(evaluation.company, evaluation.position)
 
             # Stufe 2 Filter: Wurde diese Stelle bereits über ein anderes Portal gespeichert?
             if sig in seen_signatures:
-                print(f"⏭️ Portal-Duplikat erkannt für {evaluation.company} - {evaluation.position}.")
+                print(f"Portal-Duplikat erkannt für {evaluation.company} - {evaluation.position}.")
                 if url:
                     seen_urls.add(url)
                 continue
@@ -210,24 +840,41 @@ def main():
             # Entscheidung verarbeiten
             if evaluation.is_match:
                 print(f"✅ MATCH! {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} €/h)")
-                save_to_tracker(evaluation, job_url=url)
-                notify(
-                    title=f"🎯 Neuer Job: {evaluation.company}",
-                    message=f"{evaluation.position} ({evaluation.hourly_wage or '?'} €/h)\n{evaluation.reason[:80]}..."
-                )
+                print(f"   Grund: {evaluation.reason}")
+                save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
+                new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
                 new_matches += 1
             else:
-                print(f"❌ Kein Match: {evaluation.reason[:70]}...")
+                print(f"❌ Kein Match: {evaluation.reason[:75]}...")
+
+            # Free-Tier Pacing: 3 Sekunden Pause zwischen API-Calls gegen 429 Rate-Limits
+            time.sleep(3)
 
         except Exception as e:
-            print(f"⚠️ Fehler bei Bewertung: {e}")
+            print(f"⚠️ Unerwarteter Fehler bei Bewertung: {e}")
 
-    # Cache dauerhaft speichern
+    # Cache dauerhaft speichern & fehlende Skills aus neuen Stellen per LLM-Batch ergänzen
     seen_cache["urls"] = list(seen_urls)
     seen_cache["signatures"] = list(seen_signatures)
     save_seen_cache(seen_cache)
+    if new_job_snippets:
+        added_skills = discover_missing_skills_from_jobs(new_job_snippets, list(SKILLS_CATALOG.keys()))
+        if added_skills > 0:
+            print(f"✨ {added_skills} neue Fach-Skills automatisch in den Skill-Katalog aufgenommen.")
 
-    print(f"\n🏁 Scout-Durchlauf beendet: {new_matches} neue passende Stellen in den Tracker importiert.")
+    print("=" * 60)
+    print(
+        f"🎉 Scout-Durchlauf beendet: {len(jobs)} gescraped, {prefiltered_count} lokal verworfen, "
+        f"{evaluated_count} mit Gemini geprüft, {new_matches} neue passende Stellen im Tracker."
+    )
+    print("=" * 60)
+    notify(
+        title="Job-Scout abgeschlossen",
+        message=(
+            f"Durchsucht: {len(jobs)} Stellen ({prefiltered_count} Pre-Filter, {evaluated_count} KI-Checks)\n"
+            f"Neue Treffer: {new_matches}"
+        ),
+    )
 
 if __name__ == "__main__":
     main()

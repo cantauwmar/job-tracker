@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Job-Tracker Apply-Copilot",
+  "version": "1.0.0",
+  "description": "Füllt Bewerbungsformulare & PDF-Uploads im normalen Chrome-Browser mit 1 Klick aus dem lokalen Job-Tracker.",
+  "permissions": ["activeTab", "scripting", "tabs"],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Apply-Copilot öffnen (Alt+Shift+F)"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Apply-Copilot öffnen"
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "settings": {
+    "min_hourly_wage": 16.5,
+    "target_roles": "Bachelor, Informatik, Softwareentwicklung (Python, JavaScript, TypeScript, C++, Java, Go), Web Development, Data Science / Data Engineering, KI & Machine Learning (mit Code-Bezug), QA / Software Testing, IT-Support, Systemadministration",
+    "forbidden_fields": "Germanistik, Jura, Rechtswissenschaften, Medizin, Pflege, Telefonist / Telesales, Call Center, Gastronomie, reine Rezeption, reines Lektorat / Copywriting ohne IT-Bezug, Master/ Masterstudium",
+    "location": "Berlin oder Remote"
+  },
+  "platforms": [
+    {
+      "id": "stepstone_berlin",
+      "name": "StepStone (Werkstudent Informatik Berlin)",
+      "enabled": true,
+      "type": "stepstone",
+      "search_url": "https://www.stepstone.de/jobs/werkstudent-informatik/in-berlin",
+      "pages": 3,
+      "max_items": 75
+    },
+    {
+      "id": "xing_berlin",
+      "name": "Xing (Werkstudent Informatik Berlin)",
+      "enabled": true,
+      "type": "xing",
+      "search_url": "https://www.xing.com/jobs/search?keywords=Werkstudent%20Informatik&location=Berlin",
+      "max_items": 40
+    },
+    {
+      "id": "stellenwerk_berlin",
+      "name": "Stellenwerk Berlin (TU Berlin / Hochschul-Jobportal)",
+      "enabled": true,
+      "type": "stellenwerk",
+      "url": "https://www.stellenwerk.de/berlin",
+      "fetch_details": true,
+      "max_items": 25
+    },
+    {
+      "id": "arbeitnow_berlin",
+      "name": "Arbeitnow API (Berlin Tech & Werkstudenten)",
+      "enabled": true,
+      "type": "arbeitnow",
+      "api_url": "https://www.arbeitnow.com/api/job-board-api",
+      "pages": 3,
+      "max_items": 60
+    },
+    {
+      "id": "berlinstartupjobs",
+      "name": "Berlin Startup Jobs (Engineering)",
+      "enabled": true,
+      "type": "rss",
+      "feed_url": "https://berlinstartupjobs.com/engineering/feed/",
+      "max_items": 20
+    },
+    {
+      "id": "studentjob_berlin",
+      "name": "StudentJob Berlin (Werkstudenten- & Studentenjobs)",
+      "enabled": true,
+      "type": "studentjob",
+      "url": "https://www.studentjob.de/nebenjob/berlin",
+      "max_items": 30
+    },
+    {
+      "id": "weworkremotely",
+      "name": "We Work Remotely (Internationale Tech Jobs)",
+      "enabled": true,
+      "type": "rss",
+      "feed_url": "https://weworkremotely.com/categories/remote-programming-jobs.rss",
+      "max_items": 15
+    },
+    {
+      "id": "tu_stellenpool",
+      "name": "TU-Stellenpool",
+      "enabled": true,
+      "type": "web",
+      "max_items": 30,
+      "url": "https://stellenticket.tu-berlin.de/stellenangebote?filter%5Bfulltextsearch%5D=&filter%5Bjobclassification%5D%5B%5D=163&filter%5Bjobclassification%5D%5B%5D=257&filter%5Bjobclassification%5D%5B%5D=35&filter%5Bjobclassification%5D%5B%5D=36&filter%5Bjobclassification%5D%5B%5D=275&filter%5Bjobclassification%5D%5B%5D=276"
+    }
+  ]
+}

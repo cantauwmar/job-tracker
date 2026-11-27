@@ -1,0 +1,18 @@
+services:
+  job-tracker:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - JOB_TRACKER_DOCKER=1
+      - JOB_TRACKER_DATA_DIR=/app/data
+      - TAILOR_OUTPUT_DIR=/app/output
+      - JOB_TRACKER_UPLOADS_DIR=/app/uploads
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
+      - ./uploads:/app/uploads
+    restart: unless-stopped

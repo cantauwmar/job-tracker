@@ -1,0 +1,51 @@
+{
+  "name": "Max Mustermann",
+  "first_name": "Max",
+  "last_name": "Mustermann",
+  "degree": "B.Sc. Informatik",
+  "university": "Technische Universität Berlin",
+  "semester": "5. Fachsemester",
+  "availability": "12 bis 18 Wochenstunden, ab sofort",
+  "address": "Musterstraße 1, 10115 Berlin",
+  "street": "Musterstraße 1",
+  "zip": "10115",
+  "city": "Berlin",
+  "zip_city": "10115 Berlin",
+  "phone": "+49 170 1234567",
+  "email": "max.mustermann@example.com",
+  "apply_email": "max.mustermann+jobs@example.com",
+  "transcript_pdf": "",
+  "salutation": "Herr",
+  "gender": "Männlich",
+  "country": "Germany",
+  "citizenship": "Deutsch",
+  "place_of_birth": "Berlin",
+  "work_authorization": "Ja",
+  "us_person_itar": "Nein",
+  "willing_to_relocate": "Nein",
+  "linkedin_url": "https://username.github.io",
+  "expected_graduation": "09/2027",
+  "weekly_hours_num": "16",
+  "github_url": "https://github.com/username",
+  "portfolio_url": "https://username.github.io",
+  "study_focus": "Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen",
+  "prior_education": "B.Sc. Informatik an der Universität Potsdam (10/2023–09/2024)",
+  "school": "Abitur (Note 2,0)",
+  "school_details": "Leistungskurs Informatik",
+  "internship": "Praktikant im IT-Bereich (Prozessmanagement, Systemdokumentation)",
+  "languages": "Deutsch (Muttersprache), Englisch (verhandlungssicher C1/C2)",
+  "skills_languages": "Python, C, Java, SQL, JavaScript, Bash",
+  "skills_tools": "Linux, Git / GitHub, Make, VS Code, LaTeX",
+  "projects": [
+    {
+      "key": "job_tracker",
+      "title": "Werkstudent Job- & Pipeline-Tracker",
+      "tech": "FastAPI, SQLite, SQLAlchemy, Pydantic, REST API",
+      "year": "2026",
+      "bullets": [
+        "Konzeption und Fullstack-Implementierung einer Webanwendung zur Verwaltung und Auswertung von Bewerbungsprozessen.",
+        "Modulare Backend-Architektur mit FastAPI, Pydantic-Schemas und SQLite-Persistenz via SQLAlchemy ORM."
+      ]
+    }
+  ]
+}
