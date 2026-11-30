@@ -4,7 +4,7 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin 
 
 ![Dashboard mit Beispiel-Stellen, Eignungs-Scores und Skill-Badges](docs/screenshots/06_dashboard_filled.png)
 
-> **Datenschutz & Einsatz durch Job-Coaches (Privacy by Design):**
+> **Datenschutz & kommerzieller Einsatz:**
 > - Alle Daten (Lebenslauf, Profil, Bewerbungen, API-Key) bleiben **ausschließlich lokal auf deinem Computer**.
 > - **Automatische lokale Pseudonymisierung vor jedem KI-Aufruf:** Namen, E-Mail-Adressen, Telefonnummern, Wohnadressen, Geburtsdaten, Profil-Links und IBANs werden vor der Übertragung an die Gemini-API lokal durch Platzhalter (`[KANDIDAT_NAME]`, `[EMAIL]`, `[TELEFON]`, …) ersetzt und erst nach der Antwort lokal auf deinem Rechner wieder eingesetzt.
 > - **Lebenslauf-PDFs werden niemals als Datei hochgeladen:** Der Text wird lokal extrahiert und vor der Skill-Erkennung pseudonymisiert — kein Foto und kein Original-PDF verlässt den PC.
@@ -14,7 +14,7 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin 
 
 ---
 
-## Schnellstart in 3 einfachen Schritten *(ohne Terminal, ohne Git, ohne Docker)*
+## Schnellstart in 3 einfachen Schritten 
 
 ### Schritt 1: Herunterladen & per Doppelklick starten
 
@@ -35,7 +35,7 @@ Beim ersten Start siehst du die **Schnellstart-Checkliste**:
 
 ---
 
-### Schritt 2: Kostenlosen Gemini API-Key holen & eintragen *(ca. 1 Minute)*
+### Schritt 2: Kostenlosen Gemini API-Key holen & eintragen 
 
 Der Job-Scout und das KI-Anschreiben nutzen Google Gemini. Das kostenlose Kontingent reicht für die tägliche Jobsuche völlig aus — du brauchst **keine Kreditkarte**.
 
