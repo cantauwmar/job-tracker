@@ -8,7 +8,9 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin 
 > - Alle Daten (Lebenslauf, Profil, Bewerbungen, API-Key) bleiben **ausschließlich lokal auf deinem Computer**.
 > - **Automatische lokale Pseudonymisierung vor jedem KI-Aufruf:** Namen, E-Mail-Adressen, Telefonnummern, Wohnadressen, Geburtsdaten, Profil-Links und IBANs werden vor der Übertragung an die Gemini-API lokal durch Platzhalter (`[KANDIDAT_NAME]`, `[EMAIL]`, `[TELEFON]`, …) ersetzt und erst nach der Antwort lokal auf deinem Rechner wieder eingesetzt.
 > - **Lebenslauf-PDFs werden niemals als Datei hochgeladen:** Der Text wird lokal extrahiert und vor der Skill-Erkennung pseudonymisiert — kein Foto und kein Original-PDF verlässt den PC.
-> - *Hinweis für gewerbliche Job-Coaches:* Für den professionellen Einsatz mit Klientendaten empfiehlt sich zusätzlich in Google AI Studio die Umstellung auf den **Pay-as-you-go-Tarif** (wenige Cent pro 100 Bewerbungen; schließt laut Google-AGB jegliches Modell-Training auf API-Anfragen vertraglich aus) sowie eine kurze schriftliche Einwilligung der Klientin/des Klienten.
+> - *Hinweis für Job-Coaches & Bildungsträger:* Nutze für Klientendaten die vorbereitete **[Muster-Einwilligungserklärung & Nutzungshinweise](docs/EINWILLIGUNG_COACHING.md)**, stelle in Google AI Studio auf den **Pay-as-you-go-Tarif** um (schließt Modell-Training auf API-Daten vertraglich aus) und trage niemals Gesundheits- oder Sozialdaten (Art. 9 DSGVO) ein.
+>
+> **Haftungsausschluss (Beta-Software):** Dieses Programm befindet sich in der Open-Beta-Phase und wird ohne Gewährleistung (*„as is“*) bereitgestellt. KI-generierte Texte und Formular-Vorbefüllungen müssen vor dem Absenden stets eigenverantwortlich geprüft werden. Die bereitgestellten Datenschutz- und Einwilligungsvorlagen stellen **keine Rechtsberatung** dar; bei Einsatz in öffentlichen Behörden/Agenturen ist vorab die Freigabe durch IT-Leitung und Datenschutzbeauftragte (DSB) einzuholen.
 
 ---
 

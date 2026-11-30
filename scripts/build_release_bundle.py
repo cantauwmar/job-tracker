@@ -19,6 +19,7 @@ INCLUDE_FILES = [
     "requirements.txt",
     ".env.example",
     "README.md",
+    "docs/EINWILLIGUNG_COACHING.md",
     "Dockerfile",
     "docker-compose.yml",
     ".dockerignore",
