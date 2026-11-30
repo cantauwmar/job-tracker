@@ -16,10 +16,12 @@ from pydantic import BaseModel
 try:
     from harness.matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from harness.paths import get_env_path, get_profile_path, get_sources_path, get_state_file
+    from harness.privacy_guard import PiiVault
     from harness.skill_discovery import discover_missing_skills_from_jobs
 except ImportError:
     from matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from paths import get_env_path, get_profile_path, get_sources_path, get_state_file
+    from privacy_guard import PiiVault
     from skill_discovery import discover_missing_skills_from_jobs
 
 # 1. Pfade & Konfiguration
@@ -203,11 +205,12 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
     {raw_text}
     """
     active_client = _get_client()
+    safe_prompt = PiiVault(profile).scrub(prompt)
     for model_name in CANDIDATE_MODELS:
         try:
             response = active_client.models.generate_content(
                 model=model_name,
-                contents=prompt,
+                contents=safe_prompt,
                 config={
                     "response_mime_type": "application/json",
                     "response_schema": JobEvaluation

@@ -1,5 +1,7 @@
 .git/
 .venv/
+.python/
+.python-embed.zip
 __pycache__/
 *.pyc
 .pytest_cache/

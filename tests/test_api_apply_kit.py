@@ -353,7 +353,9 @@ class TestApplyKitAPI(unittest.TestCase):
         self.assertIsNotNone(ev)
         self.assertTrue(ev.is_match)
         self.assertEqual(len(captured_prompts), 1)
-        self.assertIn("Max", captured_prompts[0])
+        # PII-Schutz: Vorname darf nicht im Klartext im LLM-Prompt landen
+        self.assertNotIn("Max", captured_prompts[0])
+        self.assertIn("[KANDIDAT_VORNAME]", captured_prompts[0])
         self.assertIn("B.Sc. Informatik", captured_prompts[0])
         self.assertIn("Technische Universität Berlin", captured_prompts[0])
 

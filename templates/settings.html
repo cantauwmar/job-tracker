@@ -628,6 +628,7 @@
       `<button type="button" class="diag-pill ${diag.profile_exists ? 'ok' : 'warn'}" onclick="switchTab('profile')">${diag.profile_exists ? '✓ profile.json aktiv' : '⚠ Profil einrichten'}</button>`,
       `<button type="button" class="diag-pill ${diag.gemini_configured ? 'ok' : 'warn'}" onclick="switchTab('keys')">${diag.gemini_configured ? '✓ Gemini API-Key gesetzt' : '⚠ Gemini API-Key fehlt'}</button>`,
       `<button type="button" class="diag-pill ${pdfPillOk ? 'ok' : 'warn'}" onclick="switchTab('profile')">${pdfPillText}</button>`,
+      `<span class="diag-pill ok" title="Namen, E-Mails, Telefonnummern, Adressen, Geburtsdaten &amp; IBANs werden vor jedem KI-Aufruf lokal pseudonymisiert und danach lokal wieder eingesetzt.">✓ Lokaler PII-Schutz aktiv</span>`,
       `<button type="button" class="diag-pill ${diag.mail_bridge_exists ? 'ok' : ''}" onclick="switchTab('mail')">${diag.mail_bridge_exists ? '✓ Thunderbird-Bridge aktiv' : 'ℹ Direkt-IMAP / Mail-Client'}</button>`,
     ].join('');
 

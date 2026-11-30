@@ -32,6 +32,7 @@ INCLUDE_FILES = [
     "harness/mail_sync.py",
     "harness/matcher.py",
     "harness/paths.py",
+    "harness/privacy_guard.py",
     "harness/profile.example.json",
     "harness/refresh_details.py",
     "harness/scout.py",

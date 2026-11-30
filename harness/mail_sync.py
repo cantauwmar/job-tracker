@@ -14,9 +14,11 @@ from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 
 try:
-    from harness.paths import get_db_path, get_env_path, get_state_file
+    from harness.paths import get_db_path, get_env_path, get_profile_path, get_state_file
+    from harness.privacy_guard import PiiVault
 except ImportError:
-    from paths import get_db_path, get_env_path, get_state_file
+    from paths import get_db_path, get_env_path, get_profile_path, get_state_file
+    from privacy_guard import PiiVault
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))
@@ -268,17 +270,29 @@ BETREFF: {subject}
 TEXTAUSZUG:
 {body[:1200]}
 """
+    prof = {}
+    p_path = get_profile_path()
+    if os.path.exists(p_path):
+        try:
+            with open(p_path, "r", encoding="utf-8") as f:
+                prof = json.load(f)
+        except Exception:
+            pass
+    vault = PiiVault(prof)
+    safe_prompt = vault.scrub(prompt)
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
         try:
             res = client.models.generate_content(
                 model=model_name,
-                contents=prompt,
+                contents=safe_prompt,
                 config={
                     "response_mime_type": "application/json",
                     "response_schema": MailClassification,
                 }
             )
-            return MailClassification.model_validate_json(res.text)
+            parsed = MailClassification.model_validate_json(res.text)
+            parsed.summary = vault.unscrub(parsed.summary)
+            return parsed
         except Exception:
             continue
     return None

@@ -18,8 +18,10 @@ from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 try:
     from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
+    from harness.privacy_guard import PiiVault
 except ImportError:
     from paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
+    from privacy_guard import PiiVault
 
 # Pfade konfigurieren
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -341,6 +343,9 @@ REGELN FÜR DEN OUTPUT (JSON):
 12. research_summary: 1 kurzer deutscher Satz, welche Schwerpunkte/Web-Erkenntnisse ins Tailoring eingeflossen sind.
 """
 
+    vault = PiiVault(profile)
+    safe_prompt = vault.scrub(prompt)
+
     api_keys = _get_api_keys()
     if not api_keys:
         raise RuntimeError("Kein GEMINI_API_KEY oder GEMINI_PRO_API_KEY konfiguriert (siehe /settings).")
@@ -358,14 +363,22 @@ REGELN FÜR DEN OUTPUT (JSON):
             try:
                 res = key_client.models.generate_content(
                     model=model_name,
-                    contents=prompt,
+                    contents=safe_prompt,
                     config={
                         "response_mime_type": "application/json",
                         "response_schema": TailoredApplication,
                         "temperature": 0.4,
                     }
                 )
-                return TailoredApplication.model_validate_json(res.text)
+                parsed = TailoredApplication.model_validate_json(res.text)
+                for field_name in (
+                    "recipient_company", "recipient_contact", "recipient_city_line",
+                    "subject", "salutation", "paragraph_1_hook", "paragraph_2_tech",
+                    "paragraph_3_experience", "paragraph_4_closing", "cv_focus_line",
+                    "research_summary",
+                ):
+                    setattr(parsed, field_name, vault.unscrub(getattr(parsed, field_name)))
+                return parsed
             except Exception as e:
                 last_err = e
                 print(f"[Tailor] Key#{idx+1} / {model_name} fehlgeschlagen ({e}), versuche nächstes...", file=sys.stderr)

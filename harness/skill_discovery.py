@@ -16,6 +16,7 @@ try:
         has_real_api_key,
         resolve_safe_user_file,
     )
+    from harness.privacy_guard import PiiVault, extract_text_from_pdf_local
 except ImportError:
     from paths import (
         get_profile_path,
@@ -25,6 +26,7 @@ except ImportError:
         has_real_api_key,
         resolve_safe_user_file,
     )
+    from privacy_guard import PiiVault, extract_text_from_pdf_local
 
 
 class SkillEntry(BaseModel):
@@ -158,23 +160,28 @@ def discover_skills_from_profile_and_cv(
         if profile.get(k)
     )
 
-    prompt = (
-        "Du bist ein branchenübergreifender Recruiting- & Skill-Analyst (für IT, Finanzen, Verwaltung, Marketing, Pädagogik, Gesundheit, Handwerk, Management usw.).\n"
-        "Analysiere das Profil, den ggf. angehängten Lebenslauf (PDF) und die gesuchten Zielrollen.\n"
-        "1. candidate_skills: Liste alle konkreten fachlichen Fähigkeiten, Tools, Zertifikate und Methoden auf, die der Kandidat beherrscht (max. 25, kurze klare Namen wie 'DATEV', 'MS Excel', 'Projektmanagement', 'Python', 'Buchhaltung').\n"
-        "2. domain_catalog: Liste 15–30 der wichtigsten fachlichen Skills für das gesuchte Stellenspektrum (inkl. der Kandidaten-Skills) mit 1–4 üblichen deutschen/englischen Schreibweisen als aliases (reine Wörter/Phrasen, kein Regex).\n"
-        f"\nGESUCHTE ZIELROLLEN:\n{target_roles or 'Allgemeine Stellen'}\n"
-        f"\nPROFIL-ANGABEN:\n{profile_summary or '(Keine Profil-Texte, nutze den angehängten Lebenslauf.)'}\n"
-    )
-
-    contents: list = [prompt]
+    cv_text = ""
     cv_rel = profile.get("custom_cv_pdf")
     cv_abs = resolve_safe_user_file(cv_rel, bew_dir or os.getenv("BEWERBUNG_DIR", "."), get_uploads_dir())
     if cv_abs and cv_abs.lower().endswith(".pdf"):
-        with open(cv_abs, "rb") as f:
-            pdf_bytes = f.read()
-        if 0 < len(pdf_bytes) <= 10 * 1024 * 1024:
-            contents.append(types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"))
+        try:
+            cv_text = extract_text_from_pdf_local(cv_abs)
+        except Exception:
+            cv_text = ""
+
+    prompt = (
+        "Du bist ein branchenübergreifender Recruiting- & Skill-Analyst (für IT, Finanzen, Verwaltung, Marketing, Pädagogik, Gesundheit, Handwerk, Management usw.).\n"
+        "Analysiere das Profil, den lokal pseudonymisierten Lebenslauf-Text und die gesuchten Zielrollen.\n"
+        "1. candidate_skills: Liste alle konkreten fachlichen Fähigkeiten, Tools, Zertifikate und Methoden auf, die der Kandidat beherrscht (max. 25, kurze klare Namen wie 'DATEV', 'MS Excel', 'Projektmanagement', 'Python', 'Buchhaltung').\n"
+        "2. domain_catalog: Liste 15–30 der wichtigsten fachlichen Skills für das gesuchte Stellenspektrum (inkl. der Kandidaten-Skills) mit 1–4 üblichen deutschen/englischen Schreibweisen als aliases (reine Wörter/Phrasen, kein Regex).\n"
+        f"\nGESUCHTE ZIELROLLEN:\n{target_roles or 'Allgemeine Stellen'}\n"
+        f"\nPROFIL-ANGABEN:\n{profile_summary or '(Keine Profil-Texte.)'}\n"
+        + (f"\nLEBENSLAUF-TEXT (PSEUDONYMISIERT):\n{cv_text}\n" if cv_text else "")
+    )
+
+    # Niemals Original-PDF oder Klartext-PII an externe APIs übertragen
+    vault = PiiVault(profile)
+    safe_prompt = vault.scrub(prompt)
 
     last_err = None
     parsed: Optional[InitialSkillDiscovery] = None
@@ -182,7 +189,7 @@ def discover_skills_from_profile_and_cv(
         try:
             res = client.models.generate_content(
                 model=model_name,
-                contents=contents,
+                contents=safe_prompt,
                 config={
                     "response_mime_type": "application/json",
                     "response_schema": InitialSkillDiscovery,
@@ -226,11 +233,12 @@ def discover_missing_skills_from_jobs(job_snippets: List[str], existing_skill_na
         f"STELLENANZEIGEN:\n{joined}"
     )
 
+    safe_prompt = PiiVault().scrub(prompt)
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
         try:
             res = client.models.generate_content(
                 model=model_name,
-                contents=prompt,
+                contents=safe_prompt,
                 config={
                     "response_mime_type": "application/json",
                     "response_schema": MissingSkillsDiscovery,

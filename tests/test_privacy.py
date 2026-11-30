@@ -155,6 +155,43 @@ class TestPrivacyCompliance(unittest.TestCase):
                     f"Hardcoded personal institution/detail '{literal}' found in {path.relative_to(PROJECT_ROOT)}",
                 )
 
+    def test_pii_vault_scrubs_and_unscrubs_sensitive_client_data(self):
+        import sys
+        if str(PROJECT_ROOT) not in sys.path:
+            sys.path.insert(0, str(PROJECT_ROOT))
+        from harness.privacy_guard import PiiVault
+
+        profile = {
+            "name": "Erika Mustermann",
+            "first_name": "Erika",
+            "last_name": "Mustermann",
+            "email": "erika.mustermann@example.com",
+            "phone": "+49 170 1234567",
+            "street": "Beispielweg 42",
+            "zip_city": "10115 Berlin",
+            "github_url": "https://github.com/erikamuster",
+        }
+        vault = PiiVault(profile)
+        raw = (
+            "Kandidatin: Erika Mustermann, Beispielweg 42, 10115 Berlin. "
+            "Geboren am 14.05.1966. Kontakt: erika.mustermann@example.com, Tel. +49 170 1234567, "
+            "IBAN DE89370400440532013000, Profil https://github.com/erikamuster."
+        )
+        scrubbed = vault.scrub(raw)
+        for secret in (
+            "Erika Mustermann", "Erika", "Mustermann", "Beispielweg 42",
+            "erika.mustermann@example.com", "+49 170 1234567",
+            "14.05.1966", "DE89370400440532013000", "erikamuster",
+        ):
+            self.assertNotIn(secret, scrubbed)
+
+        restored = vault.unscrub(f"Sehr geehrte Damen und Herren, {scrubbed}")
+        self.assertIn("Erika Mustermann", restored)
+        self.assertIn("erika.mustermann@example.com", restored)
+        self.assertIn("+49 170 1234567", restored)
+        self.assertIn("14.05.1966", restored)
+        self.assertIn("DE89370400440532013000", restored)
+
 
 if __name__ == "__main__":
     unittest.main()

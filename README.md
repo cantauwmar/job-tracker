@@ -4,7 +4,11 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin 
 
 ![Dashboard mit Beispiel-Stellen, Eignungs-Scores und Skill-Badges](docs/screenshots/06_dashboard_filled.png)
 
-> **Datenschutz:** Alle deine Daten (Lebenslauf, Profil, Bewerbungen, API-Key) bleiben **ausschließlich auf deinem eigenen Computer**. Nichts wird auf fremden Servern gespeichert.
+> **Datenschutz & Einsatz durch Job-Coaches (Privacy by Design):**
+> - Alle Daten (Lebenslauf, Profil, Bewerbungen, API-Key) bleiben **ausschließlich lokal auf deinem Computer**.
+> - **Automatische lokale Pseudonymisierung vor jedem KI-Aufruf:** Namen, E-Mail-Adressen, Telefonnummern, Wohnadressen, Geburtsdaten, Profil-Links und IBANs werden vor der Übertragung an die Gemini-API lokal durch Platzhalter (`[KANDIDAT_NAME]`, `[EMAIL]`, `[TELEFON]`, …) ersetzt und erst nach der Antwort lokal auf deinem Rechner wieder eingesetzt.
+> - **Lebenslauf-PDFs werden niemals als Datei hochgeladen:** Der Text wird lokal extrahiert und vor der Skill-Erkennung pseudonymisiert — kein Foto und kein Original-PDF verlässt den PC.
+> - *Hinweis für gewerbliche Job-Coaches:* Für den professionellen Einsatz mit Klientendaten empfiehlt sich zusätzlich in Google AI Studio die Umstellung auf den **Pay-as-you-go-Tarif** (wenige Cent pro 100 Bewerbungen; schließt laut Google-AGB jegliches Modell-Training auf API-Anfragen vertraglich aus) sowie eine kurze schriftliche Einwilligung der Klientin/des Klienten.
 
 ---
 
@@ -20,7 +24,7 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin 
    - **Linux:** `./start.sh` ausführen
 
 > **Was passiert dabei automatisch?**
-> Beim allerersten Start richtet der Installer alles selbstständig ein (unter Windows wird bei Bedarf sogar Python automatisch nachinstalliert — dauert ca. 20–40 Sekunden). Danach **öffnet sich dein Browser von selbst** unter `http://127.0.0.1:8000`.
+> Beim allerersten Start richtet der Starter alles selbstständig ein — unter Windows wird bei Bedarf automatisch ein **portables Python 3.12** lokal in den Ordner entpackt (**funktioniert auch auf Firmen-PCs komplett ohne Admin-Rechte und ohne Windows-Installer!**). Danach **öffnet sich dein Browser von selbst** unter `http://127.0.0.1:8000`.
 > *Wichtig:* Lass das kleine schwarze Startfenster einfach im Hintergrund offen, solange du den Job-Tracker nutzt.
 
 Beim ersten Start siehst du die **Schnellstart-Checkliste**:

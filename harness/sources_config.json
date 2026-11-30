@@ -60,7 +60,7 @@
     {
       "id": "weworkremotely",
       "name": "We Work Remotely (Internationale Tech Jobs)",
-      "enabled": true,
+      "enabled": false,
       "type": "rss",
       "feed_url": "https://weworkremotely.com/categories/remote-programming-jobs.rss",
       "max_items": 15
@@ -68,7 +68,7 @@
     {
       "id": "tu_stellenpool",
       "name": "TU-Stellenpool",
-      "enabled": true,
+      "enabled": false,
       "type": "web",
       "max_items": 30,
       "url": "https://stellenticket.tu-berlin.de/stellenangebote?filter%5Bfulltextsearch%5D=&filter%5Bjobclassification%5D%5B%5D=163&filter%5Bjobclassification%5D%5B%5D=257&filter%5Bjobclassification%5D%5B%5D=35&filter%5Bjobclassification%5D%5B%5D=36&filter%5Bjobclassification%5D%5B%5D=275&filter%5Bjobclassification%5D%5B%5D=276"

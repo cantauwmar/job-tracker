@@ -1,0 +1,2 @@
+- OCRia-nano-1 für schnelle lokale auswertung von stellenausschreiben?
+- einmalig
