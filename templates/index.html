@@ -3,1303 +3,295 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Werkstudent Job-Tracker</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <style>
-    /* -------------------------------------------------------------
-       IMPECCABLE DESIGN SYSTEM: Editorial High-Precision Workstation
-       Refined Charcoal & Slate Palette with Warm Amber & Cobalt Accents
-       ------------------------------------------------------------- */
-    :root {
-      --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
-
-      /* Ground & Surfaces */
-      --bg: #0b0f17;
-      --surface-1: #131a26;
-      --surface-2: #1b2434;
-      --surface-3: #243044;
-      --border: rgba(255, 255, 255, 0.1);
-      --border-hover: rgba(255, 255, 255, 0.2);
-
-      /* High-Contrast Neutral Typography (WCAG AAA / AA Compliant) */
-      --text: #f1f5f9;          /* Contrast ~16:1 against #0b0f17 */
-      --text-muted: #94a3b8;    /* Contrast ~5.6:1 against #131a26 */
-      --text-dim: #94a3b8;      /* Ensures no low-contrast failures */
-
-      /* Distinct Editorial Accents */
-      --cobalt: #38bdf8;
-      --cobalt-hover: #0284c7;
-      --cobalt-subtle: rgba(56, 189, 248, 0.12);
-
-      --emerald: #34d399;
-      --emerald-subtle: rgba(52, 211, 153, 0.12);
-
-      --amber: #fbbf24;
-      --amber-subtle: rgba(251, 191, 36, 0.12);
-
-      --rose: #f87171;
-      --rose-subtle: rgba(248, 113, 113, 0.12);
-
-      --indigo: #818cf8;
-      --indigo-subtle: rgba(129, 140, 248, 0.12);
-
-      /* Natural Elevation Shadows without colored halo/glow */
-      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-      --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
-      --shadow-lg: 0 14px 32px rgba(0, 0, 0, 0.6);
-
-      --radius-sm: 6px;
-      --radius-md: 8px;
-      --radius-lg: 12px;
-      --radius-full: 9999px;
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      font-family: var(--font-sans);
-      background-color: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 1.5rem 2rem 4rem 2rem;
-      min-height: 100vh;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Browser Surfaces */
-    ::selection {
-      background: #38bdf8;
-      color: #0b0f17;
-    }
-    ::-webkit-scrollbar {
-      width: 7px;
-      height: 7px;
-    }
-    ::-webkit-scrollbar-track {
-      background: var(--bg);
-    }
-    ::-webkit-scrollbar-thumb {
-      background: var(--surface-3);
-      border-radius: var(--radius-full);
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: var(--text-muted);
-    }
-
-    .app-container {
-      max-width: 1560px;
-      margin: 0 auto;
-    }
-
-    /* -------------------------------------------------------------
-       HEADER & NAVIGATION
-       ------------------------------------------------------------- */
-    .top-nav {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 2rem;
-      padding-bottom: 1.25rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand-wrap {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    .brand-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: var(--radius-md);
-      background: var(--surface-2);
-      border: 1px solid var(--border-hover);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--cobalt);
-    }
-    .title-group h1 {
-      font-size: 1.65rem;
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      color: #ffffff;
-      line-height: 1.2;
-    }
-    .title-group p {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      margin-top: 0.15rem;
-    }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    /* Buttons */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.55rem 1rem;
-      border-radius: var(--radius-sm);
-      font-size: 0.85rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      border: 1px solid transparent;
-      text-decoration: none;
-      transition: background-color 0.15s ease, border-color 0.15s ease;
-      white-space: nowrap;
-    }
-    .btn-primary {
-      background: var(--cobalt);
-      color: #0b0f17;
-    }
-    .btn-primary:hover {
-      background: #7dd3fc;
-    }
-    .btn-secondary {
-      background: var(--surface-2);
-      border-color: var(--border);
-      color: var(--text);
-    }
-    .btn-secondary:hover {
-      background: var(--surface-3);
-      border-color: var(--border-hover);
-    }
-
-    /* -------------------------------------------------------------
-       METRIC CARDS (KPIs)
-       ------------------------------------------------------------- */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-      margin-bottom: 2rem;
-    }
-    .kpi-card {
-      background: var(--surface-1);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 1.15rem 1.4rem;
-      box-shadow: var(--shadow-sm);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      transition: border-color 0.15s ease;
-    }
-    .kpi-card:hover {
-      border-color: var(--border-hover);
-    }
-    .kpi-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      color: var(--text-muted);
-      font-size: 0.785rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .kpi-val {
-      font-size: 1.95rem;
-      font-weight: 700;
-      color: #ffffff;
-      font-family: var(--font-sans);
-      letter-spacing: -0.03em;
-      margin-top: 0.4rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .kpi-val.accent-green { color: var(--emerald); }
-    .kpi-val.accent-blue { color: var(--cobalt); }
-    .kpi-val.accent-amber { color: var(--amber); }
-
-    /* -------------------------------------------------------------
-       WORKBENCH / FILTER & SEARCH BAR
-       ------------------------------------------------------------- */
-    .workbench-card {
-      background: var(--surface-1);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-md);
-      overflow: visible;
-    }
-    .control-bar {
-      padding: 1.25rem 1.5rem;
-      border-bottom: 1px solid var(--border);
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-      background: #111722;
-    }
-    .search-row {
-      display: flex;
-      gap: 0.85rem;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .search-box {
-      position: relative;
-      flex: 1;
-      min-width: 280px;
-    }
-    .search-icon {
-      position: absolute;
-      left: 0.95rem;
-      top: 50%;
-      transform: translateY(-50%);
-      color: var(--text-muted);
-      pointer-events: none;
-      display: flex;
-    }
-    .search-input {
-      width: 100%;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 0.6rem 2.2rem 0.6rem 2.5rem;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.875rem;
-      transition: border-color 0.15s ease;
-    }
-    .search-input:focus {
-      outline: 2px solid var(--cobalt);
-      outline-offset: -1px;
-      border-color: transparent;
-      background: #1e283a;
-    }
-    .search-clear {
-      position: absolute;
-      right: 0.75rem;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      cursor: pointer;
-      display: none;
-      font-size: 1rem;
-      padding: 0.2rem;
-    }
-    .search-clear:hover { color: var(--text); }
-
-    .filter-group {
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-      flex-wrap: wrap;
-    }
-    .custom-select {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: var(--radius-sm);
-      padding: 0.58rem 1.8rem 0.58rem 0.85rem;
-      font-size: 0.825rem;
-      font-family: inherit;
-      cursor: pointer;
-      appearance: none;
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-      background-repeat: no-repeat;
-      background-position: right 0.65rem center;
-      background-size: 0.9em;
-    }
-    .custom-select:focus {
-      outline: 2px solid var(--cobalt);
-      outline-offset: -1px;
-    }
-
-    /* Status Filter Tabs (Pills) */
-    .status-pills {
-      display: flex;
-      gap: 0.45rem;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .pill-btn {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      padding: 0.35rem 0.8rem;
-      border-radius: var(--radius-full);
-      font-size: 0.8rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-    }
-    .pill-btn:hover {
-      color: var(--text);
-      border-color: var(--border-hover);
-    }
-    .pill-btn.active {
-      background: var(--cobalt-subtle);
-      border-color: var(--cobalt);
-      color: #38bdf8;
-    }
-    .pill-count {
-      font-size: 0.725rem;
-      padding: 0.1rem 0.45rem;
-      border-radius: var(--radius-full);
-      background: rgba(255, 255, 255, 0.08);
-      color: inherit;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .meta-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.825rem;
-      color: var(--text-muted);
-      padding-top: 0.25rem;
-    }
-    .reset-btn {
-      color: var(--cobalt);
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-size: 0.825rem;
-      font-family: inherit;
-      text-decoration: underline;
-      display: none;
-    }
-    .reset-btn:hover { color: #ffffff; }
-
-    /* -------------------------------------------------------------
-       DATA TABLE
-       ------------------------------------------------------------- */
-    .table-responsive {
-      width: 100%;
-      overflow-x: visible;
-    }
-    table {
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 0;
-      text-align: left;
-    }
-    thead th {
-      background: #0d121c;
-      color: var(--text-muted);
-      font-size: 0.775rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      padding: 0.85rem 1rem;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    tbody tr {
-      transition: background-color 0.12s ease;
-    }
-    tbody tr:hover {
-      background-color: rgba(255, 255, 255, 0.025);
-    }
-    tbody td {
-      padding: 1rem;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-      font-size: 0.875rem;
-    }
-    tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    /* Column Sizing */
-    .col-company { min-width: 250px; max-width: 330px; }
-    .col-role { min-width: 250px; }
-    .col-score { min-width: 118px; }
-    .col-wage { min-width: 125px; }
-    .col-status { min-width: 155px; }
-    .col-actions { min-width: 175px; text-align: right; }
-
-    /* Agency Highlighting & De-prioritization */
-    tbody tr.job-row.is-agency {
-      background-color: rgba(251, 191, 36, 0.032);
-      box-shadow: inset 3px 0 0 rgba(251, 191, 36, 0.65);
-      opacity: 0.86;
-    }
-    tbody tr.job-row.is-agency:hover {
-      background-color: rgba(251, 191, 36, 0.065);
-      opacity: 1;
-    }
-    .badge-agency {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-      font-size: 0.72rem;
-      font-weight: 600;
-      padding: 0.1rem 0.45rem;
-      border-radius: var(--radius-full);
-      background: var(--amber-subtle);
-      color: var(--amber);
-      border: 1px solid rgba(251, 191, 36, 0.35);
-      white-space: nowrap;
-    }
-
-    /* Skill Badges & Suitability Score */
-    .badges-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.3rem;
-      margin-top: 0.38rem;
-    }
-    .badge-skill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-      font-size: 0.7rem;
-      font-family: var(--font-mono);
-      padding: 0.1rem 0.42rem;
-      border-radius: var(--radius-sm);
-      font-weight: 500;
-      white-space: nowrap;
-    }
-    .badge-skill.matched {
-      background: var(--emerald-subtle);
-      color: var(--emerald);
-      border: 1px solid rgba(52, 211, 153, 0.3);
-    }
-    .badge-skill.extra {
-      background: rgba(56, 189, 248, 0.08);
-      color: #bae6fd;
-      border: 1px solid rgba(56, 189, 248, 0.2);
-    }
-    .score-box {
-      display: inline-flex;
-      flex-direction: column;
-      gap: 0.28rem;
-      min-width: 92px;
-    }
-    .score-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.4rem;
-    }
-    .score-num {
-      font-family: var(--font-mono);
-      font-size: 0.9rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-    .score-tier {
-      font-size: 0.72rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-    .score-bar-track {
-      width: 100%;
-      height: 4px;
-      background: var(--surface-3);
-      border-radius: var(--radius-full);
-      overflow: hidden;
-    }
-    .score-bar-fill {
-      height: 100%;
-      border-radius: var(--radius-full);
-    }
-    .tier-top .score-num, .tier-top .score-tier { color: var(--emerald); }
-    .tier-top .score-bar-fill { background: var(--emerald); }
-    .tier-good .score-num, .tier-good .score-tier { color: var(--cobalt); }
-    .tier-good .score-bar-fill { background: var(--cobalt); }
-    .tier-base .score-num, .tier-base .score-tier { color: var(--amber); }
-    .tier-base .score-bar-fill { background: var(--amber); }
-
-    /* Rich Score Hover Popover */
-    .score-wrap {
-      position: relative;
-      display: inline-block;
-      cursor: help;
-    }
-    .score-wrap:focus {
-      outline: 2px solid var(--cobalt);
-      outline-offset: 4px;
-      border-radius: var(--radius-sm);
-    }
-    .score-popover {
-      position: absolute;
-      left: 50%;
-      bottom: calc(100% + 10px);
-      transform: translateX(-50%) translateY(6px);
-      width: 248px;
-      background: #141c2b;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: var(--radius-md);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
-      padding: 0.75rem 0.85rem;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      z-index: 60;
-      transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .score-popover::after {
-      content: "";
-      position: absolute;
-      top: 100%;
-      left: 50%;
-      transform: translateX(-50%);
-      border-width: 6px;
-      border-style: solid;
-      border-color: #141c2b transparent transparent transparent;
-    }
-    .score-wrap:hover .score-popover,
-    .score-wrap:focus-within .score-popover {
-      opacity: 1;
-      visibility: visible;
-      transform: translateX(-50%) translateY(0);
-    }
-    .score-pop-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 0.45rem;
-      margin-bottom: 0.45rem;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--text);
-    }
-    .score-pop-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.3rem;
-    }
-    .score-pop-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.75rem;
-      gap: 0.5rem;
-    }
-    .score-pop-label { color: var(--text-muted); }
-    .score-pop-val {
-      font-family: var(--font-mono);
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-    }
-    .score-pop-val.pos { color: var(--emerald); }
-    .score-pop-val.neg { color: var(--rose); }
-
-    /* Skill Ranking Drawer / Panel */
-    .skill-ranking-panel {
-      display: none;
-      background: var(--surface-1);
-      border: 1px solid var(--border-hover);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-md);
-      padding: 1.35rem 1.5rem;
-      margin-bottom: 1.75rem;
-    }
-    .skill-ranking-panel.open {
-      display: block;
-    }
-    .skill-ranking-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.15rem;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-    .skill-ranking-head h2 {
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: #ffffff;
-    }
-    .skill-ranking-cols {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.5rem;
-    }
-    @media (max-width: 820px) {
-      .skill-ranking-cols { grid-template-columns: 1fr; }
-    }
-    .skill-rank-col h3 {
-      font-size: 0.8rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 0.75rem;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .skill-rank-col.matched h3 { color: var(--emerald); }
-    .skill-rank-col.missing h3 { color: var(--cobalt); }
-    .skill-rank-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    .skill-rank-row {
-      display: grid;
-      grid-template-columns: 130px 1fr 48px;
-      align-items: center;
-      gap: 0.75rem;
-      font-size: 0.82rem;
-    }
-    .skill-rank-name {
-      font-family: var(--font-mono);
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .skill-rank-track {
-      height: 7px;
-      background: var(--surface-2);
-      border-radius: var(--radius-full);
-      overflow: hidden;
-    }
-    .skill-rank-fill {
-      height: 100%;
-      border-radius: var(--radius-full);
-    }
-    .skill-rank-col.matched .skill-rank-fill { background: var(--emerald); }
-    .skill-rank-col.missing .skill-rank-fill { background: var(--cobalt); }
-    .skill-rank-count {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .company-title {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .company-meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-      margin-top: 0.3rem;
-      font-size: 0.775rem;
-      color: var(--text-muted);
-    }
-    .meta-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-    }
-    .job-link {
-      color: var(--cobalt);
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-    }
-    .job-link:hover {
-      color: #ffffff;
-      text-decoration: underline;
-    }
-
-    .role-title {
-      font-weight: 500;
-      color: var(--text);
-      line-height: 1.35;
-    }
-    .badge-jobtype {
-      display: inline-block;
-      font-size: 0.71rem;
-      padding: 0.12rem 0.48rem;
-      border-radius: var(--radius-sm);
-      background: var(--surface-2);
-      color: var(--text-muted);
-      border: 1px solid var(--border);
-      font-weight: 500;
-    }
-
-    /* Wage column */
-    .wage-val {
-      font-family: var(--font-mono);
-      font-size: 0.925rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--emerald);
-      display: inline-block;
-    }
-    .wage-na {
-      font-size: 0.825rem;
-      color: var(--text-muted);
-    }
-    .hours-tag {
-      font-size: 0.775rem;
-      color: var(--text-muted);
-      margin-top: 0.15rem;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Status Indicator & Dropdown */
-    .status-select-wrap {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-    }
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      margin-right: -1.2rem;
-      position: relative;
-      z-index: 2;
-      pointer-events: none;
-    }
-    /* Applied+ Green Highlighting & Follow-Up */
-    tbody tr.job-row.is-applied-plus {
-      background-color: rgba(52, 211, 153, 0.055);
-      box-shadow: inset 3px 0 0 rgba(52, 211, 153, 0.72);
-    }
-    tbody tr.job-row.is-applied-plus:hover {
-      background-color: rgba(52, 211, 153, 0.095);
-    }
-    .dot-draft { background: var(--text-muted); }
-    .dot-follow-up { background: var(--amber); }
-    .dot-applied { background: var(--cobalt); }
-    .dot-first-round { background: var(--amber); }
-    .dot-tech-interview { background: var(--indigo); }
-    .dot-offer { background: var(--emerald); }
-    .dot-rejected { background: var(--rose); }
-
-    .status-select {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.8rem;
-      font-weight: 500;
-      padding: 0.35rem 1.6rem 0.35rem 1.8rem;
-      border-radius: var(--radius-sm);
-      cursor: pointer;
-      appearance: none;
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-      background-repeat: no-repeat;
-      background-position: right 0.45rem center;
-      background-size: 0.8em;
-      transition: border-color 0.12s ease;
-    }
-    .status-select:focus {
-      outline: 2px solid var(--cobalt);
-      outline-offset: -1px;
-    }
-
-    /* Actions cell */
-    .action-group {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 0.4rem;
-    }
-    .btn-action {
-      padding: 0.35rem 0.65rem;
-      font-size: 0.775rem;
-      border-radius: var(--radius-sm);
-      font-family: inherit;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      cursor: pointer;
-      transition: background-color 0.12s ease, border-color 0.12s ease;
-      text-decoration: none;
-    }
-    .btn-action:hover {
-      background: var(--surface-3);
-      border-color: var(--border-hover);
-    }
-    .btn-tailor {
-      background: var(--indigo-subtle);
-      border-color: rgba(129, 140, 248, 0.3);
-      color: #c7d2fe;
-    }
-    .btn-tailor:hover {
-      background: rgba(129, 140, 248, 0.25);
-      border-color: var(--indigo);
-      color: #ffffff;
-    }
-    .btn-delete {
-      color: var(--text-muted);
-      padding: 0.35rem 0.5rem;
-    }
-    .btn-delete:hover {
-      background: var(--rose-subtle);
-      border-color: var(--rose);
-      color: var(--rose);
-    }
-
-    /* -------------------------------------------------------------
-       MODAL SYSTEM (Add Job & Edit Job)
-       ------------------------------------------------------------- */
-    .modal-backdrop {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      background: rgba(11, 15, 23, 0.82);
-      backdrop-filter: blur(6px);
-      z-index: 1000;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 1.5rem;
-    }
-    .modal-backdrop.open {
-      display: flex;
-    }
-    .modal-dialog {
-      background: var(--surface-1);
-      border: 1px solid var(--border-hover);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-lg);
-      width: 100%;
-      max-width: 580px;
-      overflow: hidden;
-    }
-    .modal-header {
-      padding: 1.25rem 1.5rem;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .modal-header h2 {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .modal-close {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 1.25rem;
-      cursor: pointer;
-      display: flex;
-      padding: 0.3rem;
-      border-radius: var(--radius-sm);
-    }
-    .modal-close:hover { color: #ffffff; background: var(--surface-2); }
-    .modal-body {
-      padding: 1.5rem;
-      max-height: 75vh;
-      overflow-y: auto;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1rem;
-    }
-    .form-group {
-      margin-bottom: 1rem;
-    }
-    .form-group.full-width {
-      grid-column: 1 / -1;
-    }
-    .form-group label {
-      display: block;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      margin-bottom: 0.35rem;
-    }
-    .form-group input,
-    .form-group select,
-    .form-group textarea {
-      width: 100%;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 0.6rem 0.8rem;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.875rem;
-      transition: border-color 0.12s ease;
-    }
-    .form-group input:focus,
-    .form-group select:focus,
-    .form-group textarea:focus {
-      outline: 2px solid var(--cobalt);
-      outline-offset: -1px;
-    }
-    .modal-footer {
-      padding: 1rem 1.5rem;
-      background: #0d121c;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.75rem;
-    }
-
-    /* First-run onboarding card */
-    .onboarding-card {
-      background: var(--surface-1);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 1.1rem 1.35rem;
-      margin-bottom: 1.5rem;
-    }
-    .onboarding-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1rem;
-      margin-bottom: 0.85rem;
-      flex-wrap: wrap;
-    }
-    .onboarding-head h2 { font-size: 0.98rem; font-weight: 600; color: #fff; }
-    .onboarding-steps {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.75rem;
-    }
-    @media (max-width: 900px) { .onboarding-steps { grid-template-columns: 1fr; } }
-    .onb-step {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.75rem 0.9rem;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      font-size: 0.84rem;
-    }
-    .onb-step.done { border-color: rgba(52, 211, 153, 0.35); color: var(--emerald); }
-    .onb-step-label { font-weight: 600; color: var(--text); }
-    .onb-step.done .onb-step-label { color: var(--emerald); }
-
-    /* Empty state */
-    .empty-state {
-      text-align: center;
-      padding: 4rem 2rem;
-      color: var(--text-muted);
-    }
-    .empty-icon {
-      font-size: 2.5rem;
-      margin-bottom: 0.8rem;
-    }
-
-    /* Responsive adjustments */
-    @media (max-width: 900px) {
-      body { padding: 1rem; }
-      .search-row { flex-direction: column; align-items: stretch; }
-      .form-grid { grid-template-columns: 1fr; }
-    }
-  </style>
+  <title>CAAT — Centralized Application Automation &amp; Tracking</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/caat_cat_pixel.svg">
+  <link rel="stylesheet" href="/static/caat.css">
+  <script>(function(){try{if(localStorage.getItem('caat_theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}})();</script>
 </head>
 <body>
+{% include "_caat_icons.html" %}
 
 <div class="app-container">
-  <!-- 1. TOP NAVIGATION -->
-  <header class="top-nav">
-    <div class="brand-wrap">
-      <div class="brand-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-        </svg>
-      </div>
-      <div class="title-group">
-        <h1>Werkstudent Job-Tracker</h1>
-        <p>Bewerbungsoffensive Berlin & Remote</p>
+  <!-- 1. CAAT HEADER -->
+  <header class="caat-header">
+    <div class="header-top">
+      <a href="/" class="brand-link" aria-label="CAAT – Centralized Application Automation &amp; Tracking">
+        {{ caat_lockup_compact_svg | safe }}
+        <span class="brand-subtitle" aria-hidden="true">CENTRALIZED APPLICATION<br>AUTOMATION &amp; TRACKING</span>
+      </a>
+
+      <div class="header-controls">
+        <button type="button" class="btn btn-secondary" id="btnThemeToggle" onclick="toggleTheme()" aria-pressed="false" aria-label="Farbschema umschalten">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use id="themeToggleIconUse" href="#caat-moon"/></svg>
+          <span id="themeToggleLabel">Dark Mode</span>
+        </button>
+
+        <a href="/settings" class="btn btn-secondary {% if not profile_configured or not gemini_configured %}needs-setup{% endif %}">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-settings"/></svg>
+          Einstellungen
+        </a>
+
+        <button type="button" class="btn btn-primary" onclick="openModal('addModal', this)">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
+          Neue Bewerbung
+        </button>
       </div>
     </div>
-    <div class="header-actions">
-      <button type="button" id="btnMailSync" class="btn btn-secondary" onclick="runMailSync()" title="Privacy-First Mail-Sync über Plus-Addressing (+jobs) & lokalen Vorfilter">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+
+    <nav class="header-toolbar" aria-label="Werkzeuge und Aktionen">
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnRunScout" onclick="startLiveScout()">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-search"/></svg>
+        Job-Scout starten
+      </button>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnMailSync" onclick="runMailSync()">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-mail"/></svg>
         Mail-Sync
       </button>
-      <button type="button" id="btnRunScout" class="btn btn-secondary" onclick="startLiveScout()" title="Startet den Multi-Plattform-Job-Scout live im Hintergrund">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        Scout starten
-      </button>
-      <button type="button" id="btnCheckLinks" class="btn btn-secondary" onclick="runDeadLinkCheck()" title="Prüft alle Entwurf-Inserate parallel und entfernt abgelaufene 404/410-Anzeigen">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnCheckLinks" onclick="runDeadLinkCheck()">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-refresh"/></svg>
         Tote Links prüfen
       </button>
-      <button type="button" id="btnSkillRank" class="btn btn-secondary" onclick="toggleSkillRanking()" title="Ranking der häufigsten Skill-Tags (erfüllt vs. offen)">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnSkillRank" onclick="toggleSkillRanking()" aria-expanded="false" aria-controls="skillRankingPanel">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-chart"/></svg>
         Skill-Ranking
       </button>
-      <a href="/settings" class="btn btn-secondary" title="Profil, Scout-Parameter, API-Keys & Mail-Sync konfigurieren" style="{% if not profile_configured or not gemini_configured %}border-color: rgba(251, 191, 36, 0.55); color: var(--amber);{% endif %}">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-        Einstellungen
-      </a>
-      <button class="btn btn-primary" onclick="openAddModal()">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-       Stelle erfassen
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnToggleFilters" onclick="toggleFilterDrawer()" aria-expanded="false" aria-controls="filterDrawer">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-filter"/></svg>
+        Filter
       </button>
-    </div>
+    </nav>
   </header>
 
-  <!-- 2. KPI METRICS -->
+  <hr class="dot-divider">
+  <div class="header-halftone" aria-hidden="true"></div>
+
+  <!-- FIRST-RUN CHECKLIST -->
   {% if not profile_configured or not gemini_configured or applications|length == 0 %}
-  <section id="onboardingCard" class="onboarding-card">
+  <section id="onboardingCard" class="caat-card onboarding-card" aria-label="Schnellstart-Checkliste">
     <div class="onboarding-head">
       <h2>Schnellstart-Checkliste</h2>
-      <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.65rem; font-size:0.76rem;" onclick="dismissOnboarding()">Ausblenden</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="dismissOnboarding()">Ausblenden</button>
     </div>
     <div class="onboarding-steps">
       <div class="onb-step {% if gemini_configured %}done{% endif %}">
         <div>
-          <div class="onb-step-label">{% if gemini_configured %}✓{% else %}1.{% endif %} Gemini API-Key</div>
-          <div style="font-size:0.76rem; color:var(--text-muted);">Für Job-Scout &amp; Anschreiben</div>
+          <div class="onb-step-label">1. Gemini API-Key</div>
+          <div class="onb-step-sub">Job-Scout &amp; Anschreiben</div>
         </div>
-        <a href="/settings#keys" class="btn btn-secondary" style="padding:0.3rem 0.65rem; font-size:0.76rem;">{% if gemini_configured %}Prüfen{% else %}Eintragen{% endif %}</a>
+        <a href="/settings#keys" class="btn btn-secondary btn-sm">{% if gemini_configured %}Prüfen{% else %}Eintragen{% endif %}</a>
       </div>
       <div class="onb-step {% if profile_configured %}done{% endif %}">
         <div>
-          <div class="onb-step-label">{% if profile_configured %}✓{% else %}2.{% endif %} Profil &amp; Lebenslauf</div>
-          <div style="font-size:0.76rem; color:var(--text-muted);">Eigener CV-Upload oder LaTeX</div>
+          <div class="onb-step-label">2. Profil &amp; Lebenslauf</div>
+          <div class="onb-step-sub">CV-Upload oder LaTeX</div>
         </div>
-        <a href="/settings#profile" class="btn btn-secondary" style="padding:0.3rem 0.65rem; font-size:0.76rem;">{% if profile_configured %}Bearbeiten{% else %}Einrichten{% endif %}</a>
+        <a href="/settings#profile" class="btn btn-secondary btn-sm">{% if profile_configured %}Bearbeiten{% else %}Einrichten{% endif %}</a>
       </div>
       <div class="onb-step {% if applications|length > 0 %}done{% endif %}">
         <div>
-          <div class="onb-step-label">{% if applications|length > 0 %}✓{% else %}3.{% endif %} Erste Stellen laden</div>
-          <div style="font-size:0.76rem; color:var(--text-muted);">Berliner Jobbörsen scannen</div>
+          <div class="onb-step-label">3. Erste Stellen laden</div>
+          <div class="onb-step-sub">Berliner Portale scannen</div>
         </div>
-        <button type="button" class="btn btn-primary" style="padding:0.3rem 0.65rem; font-size:0.76rem;" onclick="startLiveScout()">Scout starten</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="startLiveScout()">Scout starten</button>
       </div>
     </div>
   </section>
   {% endif %}
-  <section class="kpi-grid">
-    <div class="kpi-card">
+
+  <!-- 2. KPI METRICS -->
+  <section class="kpi-grid" aria-label="Kennzahlen">
+    <div class="caat-card kpi-card">
       <div class="kpi-header">
         <span>Erfasste Stellen</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-note"/></svg>
       </div>
       <div class="kpi-val" id="kpi-total">{{ stats.total }}</div>
     </div>
 
-    <div class="kpi-card">
+    <div class="caat-card kpi-card">
       <div class="kpi-header">
         <span>Aktiv in Pipeline</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-applied"/></svg>
       </div>
-      <div class="kpi-val accent-blue">{{ stats.applied }}</div>
+      <div class="kpi-val accent-applied">{{ stats.applied }}</div>
     </div>
 
-    <div class="kpi-card">
+    <div class="caat-card kpi-card">
       <div class="kpi-header">
-        <span>Ø Stundenlohn (Angaben)</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
+        <span>Ø Stundenlohn</span>
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-calendar"/></svg>
       </div>
-      <div class="kpi-val accent-green">{{ stats.avg_wage }}</div>
+      <div class="kpi-val">{{ stats.avg_wage }}</div>
     </div>
 
-    <div class="kpi-card">
+    <div class="caat-card kpi-card">
       <div class="kpi-header">
         <span>Top Stundenlohn</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-invite"/></svg>
       </div>
-      <div class="kpi-val accent-amber" id="kpi-max-wage">
-        {{ stats.max_wage }}
-      </div>
+      <div class="kpi-val accent-invite" id="kpi-max-wage">{{ stats.max_wage }}</div>
     </div>
   </section>
 
-  <!-- SKILL-RANKING PANEL (Top-Bar Tab) -->
-  <section id="skillRankingPanel" class="skill-ranking-panel" aria-label="Skill-Ranking">
+  <!-- SKILL-RANKING PANEL -->
+  <section id="skillRankingPanel" class="caat-card skill-ranking-panel" aria-label="Skill-Ranking">
     <div class="skill-ranking-head">
-      <h2>Skill-Tag Ranking über alle {{ stats.total }} erfassten Stellen</h2>
-      <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.7rem; font-size:0.78rem;" onclick="toggleSkillRanking()">Schließen</button>
+      <h2>Skill-Ranking über {{ stats.total }} Stellen</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleSkillRanking()">Schließen</button>
     </div>
     <div class="skill-ranking-cols">
       <div class="skill-rank-col matched">
         <h3>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-applied"/></svg>
           Erfüllte Profil-Skills ({{ skill_ranking.matched|length }})
         </h3>
         {% if skill_ranking.matched %}
           {% set max_m = skill_ranking.matched[0][1] %}
-          <div class="skill-rank-list">
-            {% for name, cnt in skill_ranking.matched %}
-              <div class="skill-rank-row">
-                <span class="skill-rank-name" title="{{ name }}">{{ name }}</span>
-                <div class="skill-rank-track"><div class="skill-rank-fill" style="width: {{ ((cnt / max_m) * 100)|round|int }}%;"></div></div>
-                <span class="skill-rank-count">{{ cnt }}×</span>
-              </div>
-            {% endfor %}
-          </div>
+          {% for name, cnt in skill_ranking.matched %}
+            <div class="skill-rank-row">
+              <span title="{{ name }}">{{ name }}</span>
+              <div class="skill-rank-track"><div class="skill-rank-fill" style="width: {{ ((cnt / max_m) * 100)|round|int }}%;"></div></div>
+              <span>{{ cnt }}×</span>
+            </div>
+          {% endfor %}
         {% else %}
-          <p style="font-size:0.82rem; color:var(--text-muted);">Keine passenden Profil-Skills erkannt.</p>
+          <p class="onb-step-sub">Keine passenden Profil-Skills erkannt.</p>
         {% endif %}
       </div>
 
       <div class="skill-rank-col missing">
         <h3>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-          Fehlende / Weitere gefragte Skills ({{ skill_ranking.missing|length }})
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-filter"/></svg>
+          Weitere gefragte Skills ({{ skill_ranking.missing|length }})
         </h3>
         {% if skill_ranking.missing %}
           {% set max_x = skill_ranking.missing[0][1] %}
-          <div class="skill-rank-list">
-            {% for name, cnt in skill_ranking.missing %}
-              <div class="skill-rank-row">
-                <span class="skill-rank-name" title="{{ name }}">{{ name }}</span>
-                <div class="skill-rank-track"><div class="skill-rank-fill" style="width: {{ ((cnt / max_x) * 100)|round|int }}%;"></div></div>
-                <span class="skill-rank-count">{{ cnt }}×</span>
-              </div>
-            {% endfor %}
-          </div>
+          {% for name, cnt in skill_ranking.missing %}
+            <div class="skill-rank-row">
+              <span title="{{ name }}">{{ name }}</span>
+              <div class="skill-rank-track"><div class="skill-rank-fill" style="width: {{ ((cnt / max_x) * 100)|round|int }}%;"></div></div>
+              <span>{{ cnt }}×</span>
+            </div>
+          {% endfor %}
         {% else %}
-          <p style="font-size:0.82rem; color:var(--text-muted);">Keine fehlenden Skills in den Inseraten erkannt.</p>
+          <p class="onb-step-sub">Keine fehlenden Skills erkannt.</p>
         {% endif %}
       </div>
     </div>
   </section>
 
-  <!-- LIVE SCOUT STATUS BANNER -->
-  <div id="scoutLiveBanner" style="display:none; background:var(--surface-1); border:1px solid var(--cobalt); border-radius:var(--radius-md); padding:1rem 1.25rem; margin-bottom:1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-      <strong id="scoutBannerTitle" style="color:var(--cobalt); font-size:0.9rem;">🔍 Job-Scout läuft...</strong>
-      <div style="display:flex; gap:0.5rem;">
-        <button type="button" id="scoutReloadBtn" class="btn btn-primary" style="display:none; padding:0.3rem 0.75rem; font-size:0.78rem;" onclick="window.location.reload()">↻ Tabelle aktualisieren</button>
-        <button type="button" class="btn btn-secondary" style="padding:0.3rem 0.65rem; font-size:0.78rem;" onclick="document.getElementById('scoutLiveBanner').style.display='none'">Ausblenden</button>
+  <!-- LIVE SCOUT BANNER -->
+  <section id="scoutLiveBanner" class="caat-card" style="display:none; padding:14px 16px; margin-bottom:20px; border-color:var(--ink);">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
+      <strong id="scoutBannerTitle" style="font-size:0.9rem;">Job-Scout läuft...</strong>
+      <div style="display:flex; gap:6px;">
+        <button type="button" id="scoutReloadBtn" class="btn btn-primary btn-sm" style="display:none;" onclick="window.location.reload()">Aktualisieren</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('scoutLiveBanner').style.display='none'">Ausblenden</button>
       </div>
     </div>
-    <pre id="scoutLogTail" style="font-family:var(--font-mono); font-size:0.75rem; color:var(--text-muted); background:var(--bg); padding:0.75rem; border-radius:var(--radius-sm); max-height:150px; overflow-y:auto; white-space:pre-wrap; margin:0;"></pre>
-  </div>
+    <pre id="scoutLogTail" style="font-family:var(--font-mono); font-size:11.5px; color:var(--ink-muted); background:var(--paper); border:1px solid var(--line); padding:10px; border-radius:var(--radius-sm); max-height:150px; overflow-y:auto; white-space:pre-wrap;"></pre>
+  </section>
 
-  <!-- 3. WORKBENCH & FILTER BAR -->
-  <main class="workbench-card">
+  <!-- 3. WORKBENCH -->
+  <div class="section-kicker">BEWERBUNGEN · {{ stats.total }}</div>
+  <main class="caat-card workbench-card">
     <div class="control-bar">
-      <!-- Search & Sorting Controls -->
       <div class="search-row">
         <div class="search-box">
-          <span class="search-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <span class="search-icon" aria-hidden="true">
+            <svg class="caat-icon caat-icon-sm"><use href="#caat-search"/></svg>
           </span>
-          <input type="text" id="searchInput" class="search-input" placeholder="Suchen nach Unternehmen, Position, Ort, Tech-Stack... (Taste '/' drücken)" autocomplete="off">
-          <button id="searchClear" class="search-clear" onclick="clearSearch()" aria-label="Suche leeren">✕</button>
+          <input type="text" id="searchInput" class="search-input" aria-label="Bewerbungen durchsuchen" placeholder="Suchen nach Unternehmen, Rolle, Ort oder Skill... (Taste /)" autocomplete="off">
+          <button type="button" id="searchClear" class="search-clear" onclick="clearSearch()" aria-label="Suche leeren">
+            <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-close"/></svg>
+          </button>
         </div>
 
         <div class="filter-group">
-          <!-- Wage Filter -->
-          <select id="wageFilter" class="custom-select" onchange="applyFilters()">
-            <option value="all">Alle Gehälter</option>
-            <option value="has_wage">Nur mit Gehaltsangabe</option>
-            <option value="min_17">Mindestens 17.00 €/h</option>
-            <option value="min_18">Mindestens 18.00 €/h</option>
-          </select>
-
-          <!-- Job Type Filter -->
-          <select id="jobTypeFilter" class="custom-select" onchange="applyFilters()">
-            <option value="all">Alle Job-Typen</option>
-            {% for t in job_types %}
-              <option value="{{ t }}">{{ t }}</option>
-            {% endfor %}
-          </select>
-
-          <!-- Agency Filter -->
-          <select id="agencyFilter" class="custom-select" onchange="applyFilters()">
-            <option value="all">Alle Anbieter (Vermittler unten)</option>
-            <option value="direct_only">Nur Direktarbeitgeber</option>
-            <option value="agency_only">Nur Personalvermittler</option>
-          </select>
-
-          <!-- Sorting -->
-          <select id="sortSelect" class="custom-select" onchange="applyFilters()">
-            <option value="id_desc">Neueste zuerst (Direktfirmen oben)</option>
-            <option value="score_desc">Eignungsscore: Höchster zuerst</option>
-            <option value="id_raw_desc">Chronologisch (ungefiltert)</option>
+          <select id="sortSelect" class="custom-select" aria-label="Sortierung" onchange="applyFilters()">
+            <option value="id_desc">Neueste (Direktfirmen oben)</option>
+            <option value="score_desc">Eignungsscore</option>
+            <option value="id_raw_desc">Chronologisch</option>
             <option value="id_asc">Älteste zuerst</option>
-            <option value="wage_desc">Stundenlohn: Höchster zuerst</option>
-            <option value="wage_asc">Stundenlohn: Niedrigster zuerst</option>
-            <option value="company_asc">Unternehmen (A–Z)</option>
-            <option value="company_desc">Unternehmen (Z–A)</option>
+            <option value="wage_desc">Lohn absteigend</option>
+            <option value="wage_asc">Lohn aufsteigend</option>
+            <option value="company_asc">Firma A–Z</option>
+            <option value="company_desc">Firma Z–A</option>
           </select>
         </div>
       </div>
 
-      <!-- Status Filter Tabs (Pills) -->
-      <div class="status-pills">
-        <button class="pill-btn active" data-status="all" onclick="setStatusFilter('all')">
-          Alle <span class="pill-count" id="count-all">{{ applications|length }}</span>
-        </button>
-        <button class="pill-btn" data-status="Entwurf" onclick="setStatusFilter('Entwurf')">
-          Entwurf <span class="pill-count" id="count-draft">0</span>
-        </button>
-        <button class="pill-btn" data-status="Follow-Up" onclick="setStatusFilter('Follow-Up')">
-          Follow-Up <span class="pill-count" id="count-followup">0</span>
-        </button>
-        <button class="pill-btn" data-status="Beworben" onclick="setStatusFilter('Beworben')">
-          Beworben <span class="pill-count" id="count-applied">0</span>
-        </button>
-        <button class="pill-btn" data-status="interview" onclick="setStatusFilter('interview')">
-          Interview <span class="pill-count" id="count-interview">0</span>
-        </button>
-        <button class="pill-btn" data-status="Zusage" onclick="setStatusFilter('Zusage')">
-          Zusage <span class="pill-count" id="count-offer">0</span>
-        </button>
-        <button class="pill-btn" data-status="Absage" onclick="setStatusFilter('Absage')">
-          Absage <span class="pill-count" id="count-rejected">0</span>
-        </button>
+      <div id="filterDrawer" class="filter-drawer collapsed">
+        <select id="wageFilter" class="custom-select" aria-label="Gehaltsfilter" onchange="applyFilters()">
+          <option value="all">Alle Gehälter</option>
+          <option value="has_wage">Nur mit Angabe</option>
+          <option value="min_17">Ab 17,00 €/h</option>
+          <option value="min_18">Ab 18,00 €/h</option>
+        </select>
+
+        <select id="jobTypeFilter" class="custom-select" aria-label="Job-Typ Filter" onchange="applyFilters()">
+          <option value="all">Alle Job-Typen</option>
+          {% for t in job_types %}
+            <option value="{{ t }}">{{ t }}</option>
+          {% endfor %}
+        </select>
+
+        <select id="agencyFilter" class="custom-select" aria-label="Anbieter Filter" onchange="applyFilters()">
+          <option value="all">Alle Anbieter</option>
+          <option value="direct_only">Nur Direktarbeitgeber</option>
+          <option value="agency_only">Nur Vermittler</option>
+        </select>
       </div>
 
-      <!-- Meta Bar with match count & reset button -->
+      <div class="status-pills" role="group" aria-label="Status-Filter">
+        <button type="button" class="pill-btn active" data-status="all" onclick="setStatusFilter('all')">Alle <span class="pill-count" id="count-all">{{ applications|length }}</span></button>
+        <button type="button" class="pill-btn" data-status="Entwurf" onclick="setStatusFilter('Entwurf')">Entwurf <span class="pill-count" id="count-draft">0</span></button>
+        <button type="button" class="pill-btn" data-status="Follow-Up" onclick="setStatusFilter('Follow-Up')">Follow-Up <span class="pill-count" id="count-followup">0</span></button>
+        <button type="button" class="pill-btn" data-status="Beworben" onclick="setStatusFilter('Beworben')">Beworben <span class="pill-count" id="count-applied">0</span></button>
+        <button type="button" class="pill-btn" data-status="interview" onclick="setStatusFilter('interview')">Interview <span class="pill-count" id="count-interview">0</span></button>
+        <button type="button" class="pill-btn" data-status="Zusage" onclick="setStatusFilter('Zusage')">Zusage <span class="pill-count" id="count-offer">0</span></button>
+        <button type="button" class="pill-btn" data-status="Absage" onclick="setStatusFilter('Absage')">Absage <span class="pill-count" id="count-rejected">0</span></button>
+      </div>
+
       <div class="meta-bar">
         <span id="resultCount">Zeige {{ applications|length }} von {{ applications|length }} Stellen</span>
-        <button id="resetBtn" class="reset-btn" onclick="resetAllFilters()">Filter zurücksetzen</button>
+        <button type="button" id="resetBtn" class="reset-btn" onclick="resetAllFilters()">Filter zurücksetzen</button>
       </div>
     </div>
 
-    <!-- 4. DATA TABLE -->
+    <hr class="dot-divider">
+
+    <!-- 4. BEWERBUNGSLISTE -->
     <div class="table-responsive">
       {% if applications|length == 0 %}
-        <div class="empty-state">
-          <h2>Noch keine Stellen in der Pipeline</h2>
-          <p style="margin: 0.4rem auto 1.2rem; max-width: 48ch;">Starte den Job-Scout für Berliner Werkstudenten-Portale oder erfasse deine erste Stelle direkt manuell.</p>
-          <div style="display:flex; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" onclick="startLiveScout()">Scout starten</button>
-            <button type="button" class="btn btn-secondary" onclick="openAddModal()">Stelle manuell erfassen</button>
+        <div class="empty-state" role="status">
+          {{ caat_cat_svg | safe }}
+          <h2>Noch keine Bewerbungen erfasst</h2>
+          <p>Starte den Job-Scout oder lege deine erste Stelle direkt hier an.</p>
+          <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="openModal('addModal', this)">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
+              Neue Bewerbung
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="startLiveScout()">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-search"/></svg>
+              Scout starten
+            </button>
           </div>
         </div>
       {% else %}
         <table id="jobsTable">
           <thead>
             <tr>
-              <th class="col-company">Unternehmen & Details</th>
-              <th class="col-role">Rolle & Tech-Stack</th>
-              <th class="col-score">Eignung</th>
-              <th class="col-wage">Konditionen</th>
-              <th class="col-status">Status</th>
-              <th class="col-actions">Aktionen</th>
+              <th>Position &amp; Unternehmen</th>
+              <th>Eignung</th>
+              <th>Konditionen</th>
+              <th>Status</th>
+              <th>Aktionen</th>
             </tr>
           </thead>
           <tbody id="tableBody">
@@ -1307,9 +299,21 @@
               {% set current_status = app.status.value if app.status.value is defined else app.status %}
               {% set current_job_type = app.job_type.value if app.job_type.value is defined else app.job_type %}
               {% set is_applied_plus = current_status in ['Beworben', 'Erstgespräch', 'Tech-Interview', 'Zusage'] %}
-              <tr class="job-row {% if is_applied_plus %}is-applied-plus{% elif app.is_agency %}is-agency{% endif %}" 
+              {% if current_status in ['Beworben', 'Zusage'] %}
+                {% set badge_cls = 'st-applied' %}{% set badge_ico = 'caat-badge-applied' %}
+              {% elif current_status == 'Follow-Up' %}
+                {% set badge_cls = 'st-followup' %}{% set badge_ico = 'caat-badge-followup' %}
+              {% elif current_status in ['Erstgespräch', 'Tech-Interview'] %}
+                {% set badge_cls = 'st-invite' %}{% set badge_ico = 'caat-badge-invite' %}
+              {% elif current_status == 'Absage' %}
+                {% set badge_cls = 'st-rejected' %}{% set badge_ico = 'caat-badge-rejected' %}
+              {% else %}
+                {% set badge_cls = 'st-draft' %}{% set badge_ico = 'caat-badge-draft' %}
+              {% endif %}
+              <tr class="job-row {% if is_applied_plus %}is-applied-plus{% elif app.is_agency %}is-agency{% endif %}"
                   data-id="{{ app.id }}"
                   data-company="{{ app.company|lower }}"
+                  data-company-raw="{{ app.company }}"
                   data-position="{{ app.position|lower }}"
                   data-location="{{ (app.location or '')|lower }}"
                   data-notes="{{ (app.notes or '')|lower }}"
@@ -1319,156 +323,117 @@
                   data-status="{{ current_status }}"
                   data-job-type="{{ current_job_type }}"
                   data-wage="{{ app.hourly_wage or 0 }}">
-                
-                <!-- Company Column -->
-                <td class="col-company">
-                  <div class="company-title" style="flex-wrap:wrap;">
+
+                <td>
+                  <div class="role-title">{{ app.position }}</div>
+                  <div class="company-meta-line">
                     <span>{{ app.company }}</span>
-                    {% if app.is_agency %}
-                      <span class="badge-agency" title="Personalvermittler / Zeitarbeit / Recruiting-Agentur (automatisch nachrangig sortiert)">⚠️ Vermittler</span>
-                    {% endif %}
-                  </div>
-                  <div class="company-meta">
-                    {% if app.location %}
-                      <span class="meta-tag">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                        {{ app.location }}
-                      </span>
-                    {% endif %}
-                    {% if app.distance %}
-                      <span class="meta-tag">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                        {{ app.distance }}
-                      </span>
-                    {% endif %}
+                    {% if app.location %}<span>· {{ app.location }}</span>{% endif %}
+                    {% if app.distance %}<span>· {{ app.distance }}</span>{% endif %}
+                    {% if app.is_agency %}<span class="badge-agency" title="Personalvermittler">Vermittler</span>{% endif %}
                     {% if app.job_url %}
-                      <a href="{{ app.job_url }}" target="_blank" rel="noopener noreferrer" class="job-link" title="Inserat im Browser öffnen">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                      <a href="{{ app.job_url }}" target="_blank" rel="noopener noreferrer" class="job-link">
+                        <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-link"/></svg>
                         Inserat
                       </a>
                     {% endif %}
                   </div>
+                  <div class="badges-wrap">
+                    <span class="badge-jobtype">{{ current_job_type }}</span>
+                    {% for skill in app.matched_skills[:5] %}
+                      <span class="badge-skill matched" title="Match mit deinem Profil">{{ skill }}</span>
+                    {% endfor %}
+                    {% for skill in app.extra_skills[:3] %}
+                      <span class="badge-skill extra" title="Weiterer Skill im Inserat">{{ skill }}</span>
+                    {% endfor %}
+                  </div>
                   {% if app.notes %}
-                    <button type="button"
-                            class="note-preview-btn"
+                    <button type="button" class="note-preview-btn"
                             data-company="{{ app.company }}"
                             data-position="{{ app.position }}"
                             data-notes="{{ app.notes }}"
-                            onclick="openNotesModal(this)"
-                            title="Klicken für vollständige Notiz"
-                            style="background:none; border:none; padding:0.15rem 0; font-family:inherit; font-size:0.775rem; color:var(--text-muted); margin-top:0.3rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:320px; display:block; text-align:left; cursor:pointer; transition:color 0.12s ease;">
-                      <span style="color:var(--cobalt);">💬</span> <span style="text-decoration:underline; text-decoration-color:rgba(148,163,184,0.35); text-underline-offset:2px;">{{ app.notes }}</span>
+                            onclick="openNotesModal(this)">
+                      <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-note"/></svg>
+                      <span class="note-preview-text">{{ app.notes }}</span>
                     </button>
                   {% endif %}
                 </td>
 
-                <!-- Role & Skill Badges Column -->
-                <td class="col-role">
-                  <div class="role-title">{{ app.position }}</div>
-                  <div class="badges-wrap">
-                    <span class="badge-jobtype">{{ current_job_type }}</span>
-                    {% for skill in app.matched_skills[:5] %}
-                      <span class="badge-skill matched" title="Match mit deinem Profil">✓ {{ skill }}</span>
-                    {% endfor %}
-                    {% for skill in app.extra_skills[:3] %}
-                      <span class="badge-skill extra" title="Weiterer im Inserat genannter Skill">{{ skill }}</span>
-                    {% endfor %}
-                  </div>
-                </td>
-
-                <!-- Suitability Score Column -->
-                <td class="col-score">
+                <td>
                   <div class="score-wrap" tabindex="0" aria-label="Eignungsscore {{ app.match_score }} Prozent">
                     <div class="score-box tier-{{ app.match_tier }}">
                       <div class="score-head">
                         <span class="score-num">{{ app.match_score }}%</span>
-                        <span class="score-tier">
-                          {% if app.match_tier == 'top' %}Top-Fit{% elif app.match_tier == 'good' %}Guter Fit{% else %}Basis{% endif %}
-                        </span>
+                        <span class="score-tier">{% if app.match_tier == 'top' %}Top{% elif app.match_tier == 'good' %}Gut{% else %}Basis{% endif %}</span>
                       </div>
-                      <div class="score-bar-track">
-                        <div class="score-bar-fill" style="width: {{ app.match_score }}%;"></div>
-                      </div>
+                      <div class="score-bar-track"><div class="score-bar-fill" style="width: {{ app.match_score }}%;"></div></div>
                     </div>
                     <div class="score-popover" role="tooltip">
                       <div class="score-pop-head">
-                        <span>Score-Aufschlüsselung</span>
-                        <span class="score-pop-val">{{ app.match_score }}%</span>
+                        <span>Score-Details</span>
+                        <span>{{ app.match_score }}%</span>
                       </div>
-                      <div class="score-pop-list">
-                        {% for item in app.score_items %}
-                          {% set parts = item.split(': ') %}
-                          <div class="score-pop-row">
-                            <span class="score-pop-label">{{ parts[0] }}</span>
-                            <span class="score-pop-val {% if parts|length > 1 and parts[1].startswith('+') %}pos{% elif parts|length > 1 and parts[1].startswith('-') %}neg{% endif %}">{{ parts[1] if parts|length > 1 else '' }}</span>
-                          </div>
-                        {% endfor %}
-                      </div>
+                      {% for item in app.score_items %}
+                        {% set parts = item.split(': ') %}
+                        <div class="score-pop-row">
+                          <span>{{ parts[0] }}</span>
+                          <span class="score-pop-val {% if parts|length > 1 and parts[1].startswith('+') %}pos{% elif parts|length > 1 and parts[1].startswith('-') %}neg{% endif %}">{{ parts[1] if parts|length > 1 else '' }}</span>
+                        </div>
+                      {% endfor %}
                     </div>
                   </div>
                 </td>
 
-                <!-- Conditions Column -->
-                <td class="col-wage">
+                <td>
                   {% if app.hourly_wage %}
-                    <span class="wage-val">{{ "%.2f"|format(app.hourly_wage) }} €/h</span>
+                    <div class="wage-val">{{ "%.2f"|format(app.hourly_wage) }} €/h</div>
                   {% else %}
-                    <span class="wage-na" title="Verhandlungsbasis / Üblicher Werkstudententarif">n.a. (n.V.)</span>
+                    <div class="wage-na">n.a. (n.V.)</div>
                   {% endif %}
-                  <div class="hours-tag">
-                    {{ app.hours_per_week or '–' }} h/W
+                  <div class="hours-tag">{{ app.hours_per_week or '–' }} h/W</div>
+                </td>
+
+                <td>
+                  <div class="dropdown-wrap status-dd" id="status-dd-{{ app.id }}">
+                    <button type="button" class="status-badge {{ badge_cls }}"
+                            onclick="toggleDropdown('status-dd-{{ app.id }}', this)"
+                            aria-haspopup="menu" aria-expanded="false"
+                            aria-label="Status ändern: {{ current_status }}">
+                      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#{{ badge_ico }}"/></svg>
+                      <span>{{ current_status }}</span>
+                    </button>
+                    <div class="dropdown-menu" role="menu" aria-label="Status wählen">
+                      {% for s in statuses %}
+                        <form action="/applications/{{ app.id }}/update-status" method="POST" style="margin:0;">
+                          <input type="hidden" name="new_status" value="{{ s }}">
+                          <button type="submit" class="dropdown-item {% if current_status == s %}is-selected{% endif %}" role="menuitem">{{ s }}</button>
+                        </form>
+                      {% endfor %}
+                    </div>
                   </div>
                 </td>
 
-                <!-- Status Column -->
-                <td class="col-status">
-                  <form action="/applications/{{ app.id }}/update-status" method="POST" class="status-form">
-                    <div class="status-select-wrap">
-                      <span class="status-dot 
-                        {% if current_status == 'Entwurf' %}dot-draft
-                        {% elif current_status == 'Follow-Up' %}dot-follow-up
-                        {% elif current_status == 'Beworben' %}dot-applied
-                        {% elif current_status == 'Erstgespräch' %}dot-first-round
-                        {% elif current_status == 'Tech-Interview' %}dot-tech-interview
-                        {% elif current_status == 'Zusage' %}dot-offer
-                        {% elif current_status == 'Absage' %}dot-rejected{% endif %}">
-                      </span>
-                      <select name="new_status" class="status-select" onchange="this.form.submit()">
-                        {% for s in statuses %}
-                          <option value="{{ s }}" {% if current_status == s %}selected{% endif %}>{{ s }}</option>
-                        {% endfor %}
-                      </select>
-                    </div>
-                  </form>
-                </td>
-
-                <!-- Actions Column -->
-                <td class="col-actions">
+                <td>
                   <div class="action-group">
                     {% if not is_applied_plus and current_status != 'Absage' %}
-                    <!-- Tailoring Trigger -->
-                    <button class="btn-action btn-tailor" title="Passgenaues Anschreiben & CV mit Gemini Pro generieren" 
-                            onclick="openTailorPreview('{{ app.id }}', '{{ app.company|replace('\'', '\\\'') }}', '{{ app.position|replace('\'', '\\\'') }}', '{{ (app.job_url or '')|replace('\'', '\\\'') }}')">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-                      Tailor
-                    </button>
+                      <button type="button" class="btn-action btn-tailor" title="Anschreiben &amp; Unterlagen generieren"
+                              onclick="openTailorPreview('{{ app.id }}', '{{ app.company|replace('\'', '\\\'') }}', '{{ app.position|replace('\'', '\\\'') }}', '{{ (app.job_url or '')|replace('\'', '\\\'') }}', this)">
+                        <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-sparkle"/></svg>
+                        Tailor
+                      </button>
                     {% endif %}
 
-                    <!-- Edit Button -->
-                    <button class="btn-action" title="Details bearbeiten" 
-                            onclick="openEditModal('{{ app.id }}', '{{ app.company|replace('\'', '\\\'') }}', '{{ (app.location or '')|replace('\'', '\\\'') }}', '{{ (app.distance or '')|replace('\'', '\\\'') }}', '{{ (app.contact or '')|replace('\'', '\\\'') }}', '{{ (app.job_url or '')|replace('\'', '\\\'') }}', '{{ (app.notes or '')|replace('\'', '\\\'') }}')">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                    <button type="button" class="btn-action" aria-label="Details bearbeiten" title="Bearbeiten"
+                            onclick="openEditModal('{{ app.id }}', '{{ app.company|replace('\'', '\\\'') }}', '{{ (app.location or '')|replace('\'', '\\\'') }}', '{{ (app.distance or '')|replace('\'', '\\\'') }}', '{{ (app.contact or '')|replace('\'', '\\\'') }}', '{{ (app.job_url or '')|replace('\'', '\\\'') }}', '{{ (app.notes or '')|replace('\'', '\\\'') }}', this)">
+                      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-edit"/></svg>
                     </button>
 
-                    <!-- Delete Button -->
-                    <form action="/applications/{{ app.id }}/delete" method="POST" style="margin:0;" onsubmit="return confirm('Stelle bei {{ app.company }} wirklich löschen?');">
-                      <button class="btn-action btn-delete" type="submit" title="Stelle löschen">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                      </button>
-                    </form>
+                    <button type="button" class="btn-action btn-delete" aria-label="Stelle bei {{ app.company }} löschen" title="Löschen"
+                            onclick="deleteRowWithUndo(this)">
+                      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-delete"/></svg>
+                    </button>
                   </div>
                 </td>
-
               </tr>
             {% endfor %}
           </tbody>
@@ -1478,93 +443,94 @@
   </main>
 </div>
 
-<!-- ==============================================================
-     MODAL: NEUE STELLE ERFASSEN
-     ============================================================== -->
-<div id="addModal" class="modal-backdrop" onclick="handleBackdropClick(event, 'addModal')">
+<!-- TOAST STACK -->
+<div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+<!-- MODAL: NEUE BEWERBUNG -->
+<div id="addModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addModalTitle" onclick="handleBackdropClick(event, 'addModal')">
   <div class="modal-dialog">
     <div class="modal-header">
-      <h2>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--cobalt)" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        Neue Stelle zur Pipeline hinzufügen
+      <h2 id="addModalTitle">
+        <svg class="caat-icon" aria-hidden="true"><use href="#caat-add"/></svg>
+        Neue Bewerbung erfassen
       </h2>
-      <button class="modal-close" onclick="closeModal('addModal')">✕</button>
+      <button type="button" class="modal-close" onclick="closeModal('addModal')" aria-label="Schließen">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-close"/></svg>
+      </button>
     </div>
     <form action="/applications/add" method="POST">
       <div class="modal-body">
         <div class="form-grid">
           <div class="form-group">
-            <label>Unternehmen *</label>
-            <input type="text" name="company" placeholder="z.B. CHECK24, SAP, Siemens" required>
+            <label for="addCompany">Unternehmen *</label>
+            <input id="addCompany" type="text" name="company" placeholder="z.B. TechStart Berlin GmbH" required>
           </div>
           <div class="form-group">
-            <label>Position *</label>
-            <input type="text" name="position" placeholder="z.B. Werkstudent Backend Python" required>
+            <label for="addPosition">Position *</label>
+            <input id="addPosition" type="text" name="position" placeholder="z.B. Werkstudent Backend" required>
           </div>
           <div class="form-group">
-            <label>Job-Typ</label>
-            <select name="job_type">
-              {% for t in job_types %}
-                <option value="{{ t }}">{{ t }}</option>
-              {% endfor %}
+            <label for="addJobType">Job-Typ</label>
+            <select id="addJobType" name="job_type">
+              {% for t in job_types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
             </select>
           </div>
           <div class="form-group">
-            <label>Stundenlohn (€/h)</label>
-            <input type="number" step="0.5" name="hourly_wage" placeholder="z.B. 18.50">
+            <label for="addWage">Stundenlohn (€/h)</label>
+            <input id="addWage" type="number" step="0.5" name="hourly_wage" placeholder="18.50">
           </div>
           <div class="form-group">
-            <label>Wochenstunden</label>
-            <input type="text" name="hours_per_week" placeholder="z.B. 15–20 oder 16">
+            <label for="addHours">Wochenstunden</label>
+            <input id="addHours" type="text" name="hours_per_week" placeholder="15–20">
           </div>
           <div class="form-group">
-            <label>Standort / Bezirk</label>
-            <input type="text" name="location" placeholder="z.B. Mitte, Kreuzberg, Remote">
+            <label for="addLocation">Standort</label>
+            <input id="addLocation" type="text" name="location" placeholder="Berlin, Remote">
           </div>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal('addModal')">Abbrechen</button>
-        <button type="submit" class="btn btn-primary">+ In Pipeline speichern</button>
+        <button type="submit" class="btn btn-primary">Speichern</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- ==============================================================
-     MODAL: DETAILS BEARBEITEN
-     ============================================================== -->
-<div id="editModal" class="modal-backdrop" onclick="handleBackdropClick(event, 'editModal')">
+<!-- MODAL: DETAILS BEARBEITEN -->
+<div id="editModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editModalTitle" onclick="handleBackdropClick(event, 'editModal')">
   <div class="modal-dialog">
     <div class="modal-header">
-      <h2>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--cobalt)" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-        Details pflegen · <span id="editCompanyHeading" style="color:var(--text-muted);font-weight:normal;"></span>
+      <h2 id="editModalTitle">
+        <svg class="caat-icon" aria-hidden="true"><use href="#caat-edit"/></svg>
+        Details · <span id="editCompanyHeading" style="color:var(--ink-muted); font-weight:400;"></span>
       </h2>
-      <button class="modal-close" onclick="closeModal('editModal')">✕</button>
+      <button type="button" class="modal-close" onclick="closeModal('editModal')" aria-label="Schließen">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-close"/></svg>
+      </button>
     </div>
     <form id="editForm" method="POST">
       <div class="modal-body">
         <div class="form-grid">
           <div class="form-group">
-            <label>Standort</label>
-            <input type="text" id="editLocation" name="location" placeholder="z.B. Charlottenburg, Berlin">
+            <label for="editLocation">Standort</label>
+            <input type="text" id="editLocation" name="location">
           </div>
           <div class="form-group">
-            <label>Fahrzeit / Pendelzeit</label>
-            <input type="text" id="editDistance" name="distance" placeholder="z.B. 25 Min S-Bahn">
+            <label for="editDistance">Pendelzeit</label>
+            <input type="text" id="editDistance" name="distance">
           </div>
-          <div class="form-group full-width">
-            <label>Ansprechpartner / Kontakt</label>
-            <input type="text" id="editContact" name="contact" placeholder="z.B. HR Talent Acquisition / Frau Dr. Schmidt">
+          <div class="form-group full">
+            <label for="editContact">Kontakt</label>
+            <input type="text" id="editContact" name="contact">
           </div>
-          <div class="form-group full-width">
-            <label>Link zum Inserat</label>
+          <div class="form-group full">
+            <label for="editJobUrl">Inserat-URL</label>
             <input type="url" id="editJobUrl" name="job_url" placeholder="https://...">
           </div>
-          <div class="form-group full-width">
-            <label>Notizen / Tech-Stack / Besondere Anforderungen</label>
-            <textarea id="editNotes" name="notes" rows="3" placeholder="z.B. FastAPI, Docker, Microservices, Gespräch am Freitag"></textarea>
+          <div class="form-group full">
+            <label for="editNotes">Notizen &amp; Anforderungen</label>
+            <textarea id="editNotes" name="notes" rows="3"></textarea>
           </div>
         </div>
       </div>
@@ -1576,108 +542,174 @@
   </div>
 </div>
 
-<!-- ==============================================================
-     MODAL: VOLLSTÄNDIGE NOTIZ (Semitransparentes Popup)
-     ============================================================== -->
-<div id="notesModal" class="modal-backdrop" onclick="handleBackdropClick(event, 'notesModal')" style="background: rgba(11, 15, 23, 0.68); backdrop-filter: blur(8px);">
-  <div class="modal-dialog" style="max-width: 540px; background: rgba(19, 26, 38, 0.88); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.14);">
+<!-- MODAL: NOTIZEN -->
+<div id="notesModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="notesModalCompany" onclick="handleBackdropClick(event, 'notesModal')">
+  <div class="modal-dialog" style="max-width:540px;">
     <div class="modal-header">
       <h2>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--cobalt)" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <svg class="caat-icon" aria-hidden="true"><use href="#caat-note"/></svg>
         <span id="notesModalCompany">Notizen</span>
       </h2>
-      <button class="modal-close" onclick="closeModal('notesModal')" aria-label="Schließen">✕</button>
+      <button type="button" class="modal-close" onclick="closeModal('notesModal')" aria-label="Schließen">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-close"/></svg>
+      </button>
     </div>
     <div class="modal-body">
-      <div id="notesModalPosition" style="font-size: 0.825rem; color: var(--cobalt); font-weight: 600; margin-bottom: 0.75rem;"></div>
-      <div id="notesModalBody" style="font-size: 0.9rem; line-height: 1.65; color: var(--text); white-space: pre-wrap; background: rgba(11, 15, 23, 0.55); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem;"></div>
+      <div id="notesModalPosition" style="font-family:var(--font-mono); font-size:12px; color:var(--ink-muted); margin-bottom:10px;"></div>
+      <div id="notesModalBody" style="white-space:pre-wrap; background:var(--paper); border:1.5px solid var(--line); border-radius:var(--radius-sm); padding:12px;"></div>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" onclick="closeModal('notesModal')">Schließen (Esc)</button>
+      <button type="button" class="btn btn-secondary" onclick="closeModal('notesModal')">Schließen</button>
     </div>
   </div>
 </div>
 
-<!-- ==============================================================
-     MODAL: TAILORING WORKSPACE (Vorschau & Gemini Pro Integration)
-     ============================================================== -->
-<div id="tailorModal" class="modal-backdrop" onclick="handleBackdropClick(event, 'tailorModal')">
-  <div class="modal-dialog" style="max-width: 640px;">
+<!-- MODAL: TAILORING -->
+<div id="tailorModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tailorModalTitle" onclick="handleBackdropClick(event, 'tailorModal')">
+  <div class="modal-dialog" style="max-width:620px;">
     <div class="modal-header">
-      <h2>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--indigo)" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-        Bewerbung maßschneidern (Gemini Pro)
+      <h2 id="tailorModalTitle">
+        <svg class="caat-icon" aria-hidden="true"><use href="#caat-sparkle"/></svg>
+        Unterlagen maßschneidern
       </h2>
-      <button class="modal-close" onclick="closeModal('tailorModal')">✕</button>
+      <button type="button" class="modal-close" onclick="closeModal('tailorModal')" aria-label="Schließen">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-close"/></svg>
+      </button>
     </div>
     <div class="modal-body">
-      <div style="background: var(--surface-2); border: 1px solid var(--border-hover); border-radius: var(--radius-sm); padding: 1rem; margin-bottom: 1.25rem;">
-        <div style="font-size: 0.825rem; color: var(--cobalt); font-weight: 600;">Ausgewählte Bewerbung:</div>
-        <div id="tailorJobTitle" style="font-size: 1.1rem; font-weight: 700; color: #ffffff; margin-top: 0.2rem;"></div>
+      <div style="background:var(--paper); border:1.5px solid var(--line); border-radius:var(--radius-sm); padding:12px; margin-bottom:14px;">
+        <div class="section-kicker" style="margin-bottom:2px;">AUSGEWÄHLTE STELLE</div>
+        <div id="tailorJobTitle" style="font-weight:700; font-size:1rem;"></div>
       </div>
 
       <div class="form-group">
-        <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-family:var(--font-sans); font-size:0.9rem; color:var(--ink);">
           <input type="checkbox" id="tailorWebSearch" checked style="width:auto;">
-          <span>🌐 <strong>Erweiterte Firmen-Web-Recherche</strong> (Firmenwebsite & Mission analysieren)</span>
+          <span><strong>Erweiterte Firmen-Web-Recherche</strong> (Website &amp; Mission einbeziehen)</span>
         </label>
-        <p style="font-size: 0.775rem; color: var(--text-muted); margin-left: 1.6rem; margin-top: 0.25rem;">
-          Das Modell scannt automatisch Homepage und Tech-Blog der Firma, um im ersten Satz des Anschreibens maximale Relevanz zu erzielen.
-        </p>
       </div>
 
-      <div class="form-group" style="margin-top: 1rem;">
+      <div class="form-group" style="margin-top:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <label style="margin-bottom:0;">Portfolio-Fokus (automatisch aus GitHub-Portfolio):</label>
-          <button type="button" onclick="loadPortfolioProjects(true)" style="background:none; border:none; color:var(--cobalt); font-size:0.75rem; cursor:pointer; text-decoration:underline;">↻ Aktualisieren</button>
+          <label>Portfolio-Fokus (optional)</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="loadPortfolioProjects(true)">Aktualisieren</button>
         </div>
-        <div id="tailorProjectsList" style="display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.5rem; font-size: 0.825rem;">
-          <span style="color:var(--text-muted);">Lade Projekte vom GitHub-Portfolio...</span>
+        <div id="tailorProjectsList" style="display:flex; flex-direction:column; gap:6px; margin-top:6px; font-size:0.86rem;">
+          <span class="onb-step-sub">Lade Projekte...</span>
         </div>
       </div>
-      
-      <div id="tailorStatusBox" style="display:none; margin-top:1.25rem; padding:1rem; border-radius:var(--radius-sm); background:var(--surface-2); font-size:0.825rem;">
-        <div style="display:flex; align-items:center; gap:0.5rem; color:var(--cobalt);">
-          <span style="display:inline-block;">⚡</span>
-          <span id="tailorStatusText">Analysiere Inserat & Web-Präsenz mit Gemini Pro...</span>
-        </div>
+
+      <div id="tailorStatusBox" style="display:none; margin-top:14px; padding:12px; border:1.5px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--paper); font-size:0.86rem;">
+        <div id="tailorStatusText">Analysiere Inserat...</div>
       </div>
     </div>
-    <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
-      <button type="button" class="btn btn-secondary" onclick="startNormalBrowserApply()" title="Aktiviert die Extension-Daten und öffnet das Inserat im normalen Browser (kein Cloudflare-Block)">
-        🚀 Im Browser bewerben
-      </button>
-      <div style="display:flex; gap:0.5rem;">
+    <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap;">
+      <button type="button" class="btn btn-secondary" onclick="startNormalBrowserApply()">Im Browser bewerben</button>
+      <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-secondary" onclick="closeModal('tailorModal')">Schließen</button>
-        <button type="button" class="btn btn-primary" id="btnStartTailor" onclick="triggerTailoring()">
-          ✨ Unterlagen generieren
-        </button>
+        <button type="button" class="btn btn-primary" id="btnStartTailor" onclick="triggerTailoring()">Unterlagen generieren</button>
       </div>
     </div>
   </div>
 </div>
 
-
-<!-- ==============================================================
-     CLIENT-SIDE FILTER & SORT LOGIC
-     ============================================================== -->
 <script>
   let activeStatus = 'all';
+  let lastFocusedTrigger = null;
+  let activeModalId = null;
+  let lastCoverText = '';
+  const pendingDeletes = new Map();
 
-  // Keyboard shortcut: '/' focuses search input
+  // Toast-System
+  function showToast(message, type = 'success', actionLabel = null, onAction = null, duration = 4200) {
+    const stack = document.getElementById('toastStack');
+    const toast = document.createElement('div');
+    toast.className = `caat-toast toast-${type}`;
+    const iconId = type === 'error' ? 'caat-rejected' : (type === 'undo' ? 'caat-delete' : 'caat-applied');
+    toast.innerHTML = `<svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#${iconId}"/></svg><span class="caat-toast-msg"></span>`;
+    toast.querySelector('.caat-toast-msg').textContent = message;
+    if (actionLabel && onAction) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary btn-sm';
+      btn.textContent = actionLabel;
+      btn.onclick = () => { onAction(); toast.remove(); };
+      toast.appendChild(btn);
+    }
+    stack.appendChild(toast);
+    const timer = setTimeout(() => toast.remove(), duration);
+    toast._timer = timer;
+    return toast;
+  }
+
+  // Dropdowns mit Tastatur-Navigation
+  function closeAllDropdowns() {
+    document.querySelectorAll('.dropdown-wrap.open').forEach(w => {
+      w.classList.remove('open');
+      const trig = w.querySelector('[aria-expanded]');
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+    });
+    document.querySelectorAll('tr.job-row.has-open-dropdown').forEach(r => r.classList.remove('has-open-dropdown'));
+  }
+
+  function toggleDropdown(id, trigger) {
+    const wrap = document.getElementById(id);
+    if (!wrap) return;
+    const wasOpen = wrap.classList.contains('open');
+    closeAllDropdowns();
+    if (!wasOpen) {
+      wrap.classList.add('open');
+      const row = wrap.closest('tr.job-row');
+      if (row) row.classList.add('has-open-dropdown');
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+      const firstItem = wrap.querySelector('.dropdown-item');
+      if (firstItem) firstItem.focus();
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.dropdown-wrap')) closeAllDropdowns();
+  });
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+    const openDd = document.querySelector('.dropdown-wrap.open');
+    if (openDd && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
-      document.getElementById('searchInput').focus();
+      const items = Array.from(openDd.querySelectorAll('.dropdown-item'));
+      const idx = items.indexOf(document.activeElement);
+      const next = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+      return;
+    }
+    if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+      e.preventDefault();
+      focusSearch();
     }
     if (e.key === 'Escape') {
-      closeAllModals();
-      clearSearch();
+      closeAllDropdowns();
+      if (activeModalId) closeModal(activeModalId);
+      else if (document.getElementById('searchInput').value) clearSearch();
+    }
+    if (e.key === 'Tab' && activeModalId) {
+      trapModalFocus(e, activeModalId);
     }
   });
 
+  function focusSearch() {
+    const inp = document.getElementById('searchInput');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
+  function toggleFilterDrawer() {
+    const drawer = document.getElementById('filterDrawer');
+    const btn = document.getElementById('btnToggleFilters');
+    const isCollapsed = drawer.classList.toggle('collapsed');
+    btn.classList.toggle('is-active', !isCollapsed);
+    btn.setAttribute('aria-expanded', String(!isCollapsed));
+  }
+
   document.getElementById('searchInput').addEventListener('input', (e) => {
-    document.getElementById('searchClear').style.display = e.target.value ? 'block' : 'none';
+    document.getElementById('searchClear').style.display = e.target.value ? 'inline-flex' : 'none';
     applyFilters();
   });
 
@@ -1700,11 +732,10 @@
     const query = document.getElementById('searchInput').value.trim().toLowerCase();
     const wageFilter = document.getElementById('wageFilter').value;
     const jobTypeFilter = document.getElementById('jobTypeFilter').value;
-    const agencyFilterEl = document.getElementById('agencyFilter');
-    const agencyFilter = agencyFilterEl ? agencyFilterEl.value : 'all';
+    const agencyFilter = document.getElementById('agencyFilter').value;
     const sortVal = document.getElementById('sortSelect').value;
 
-    const rows = Array.from(document.querySelectorAll('.job-row'));
+    const rows = Array.from(document.querySelectorAll('.job-row')).filter(r => !r.dataset.softDeleted);
     let visibleCount = 0;
 
     rows.forEach(row => {
@@ -1718,90 +749,42 @@
       const jobType = row.getAttribute('data-job-type') || '';
       const wage = parseFloat(row.getAttribute('data-wage')) || 0;
 
-      // 1. Text search match (inkl. Tech-Stack / Skills)
       const textMatch = !query || company.includes(query) || position.includes(query) || location.includes(query) || notes.includes(query) || skills.includes(query);
-
-      // 2. Status match
-      let statusMatch = true;
-      if (activeStatus === 'all') {
-        statusMatch = true;
-      } else if (activeStatus === 'interview') {
-        statusMatch = (status === 'Erstgespräch' || status === 'Tech-Interview');
-      } else {
-        statusMatch = (status === activeStatus);
-      }
-
-      // 3. Wage match
-      let wageMatch = true;
-      if (wageFilter === 'has_wage') {
-        wageMatch = wage > 0;
-      } else if (wageFilter === 'min_17') {
-        wageMatch = wage >= 17.0;
-      } else if (wageFilter === 'min_18') {
-        wageMatch = wage >= 18.0;
-      }
-
-      // 4. Job Type match
-      let jobTypeMatch = (jobTypeFilter === 'all' || jobType === jobTypeFilter);
-
-      // 5. Agency filter
-      let agencyMatch = true;
-      if (agencyFilter === 'direct_only') {
-        agencyMatch = !isAgency;
-      } else if (agencyFilter === 'agency_only') {
-        agencyMatch = isAgency;
-      }
+      const statusMatch = activeStatus === 'all' ? true : (activeStatus === 'interview' ? (status === 'Erstgespräch' || status === 'Tech-Interview') : status === activeStatus);
+      const wageMatch = wageFilter === 'all' ? true : (wageFilter === 'has_wage' ? wage > 0 : (wageFilter === 'min_17' ? wage >= 17 : wage >= 18));
+      const jobTypeMatch = jobTypeFilter === 'all' || jobType === jobTypeFilter;
+      const agencyMatch = agencyFilter === 'all' ? true : (agencyFilter === 'direct_only' ? !isAgency : isAgency);
 
       const isVisible = textMatch && statusMatch && wageMatch && jobTypeMatch && agencyMatch;
       row.style.display = isVisible ? '' : 'none';
       if (isVisible) visibleCount++;
     });
 
-    // Sort rows (Personalvermittler in Standardansicht & Score-Ansicht nachrangig sortieren)
     const tbody = document.getElementById('tableBody');
     if (tbody) {
       const visibleRows = rows.filter(r => r.style.display !== 'none');
       visibleRows.sort((a, b) => {
-        const idA = parseInt(a.getAttribute('data-id')) || 0;
-        const idB = parseInt(b.getAttribute('data-id')) || 0;
-        const agencyA = parseInt(a.getAttribute('data-agency')) || 0;
-        const agencyB = parseInt(b.getAttribute('data-agency')) || 0;
-        const scoreA = parseInt(a.getAttribute('data-score')) || 0;
-        const scoreB = parseInt(b.getAttribute('data-score')) || 0;
-        const wageA = parseFloat(a.getAttribute('data-wage')) || 0;
-        const wageB = parseFloat(b.getAttribute('data-wage')) || 0;
-        const compA = a.getAttribute('data-company') || '';
-        const compB = b.getAttribute('data-company') || '';
-
+        const idA = parseInt(a.getAttribute('data-id')) || 0, idB = parseInt(b.getAttribute('data-id')) || 0;
+        const agA = parseInt(a.getAttribute('data-agency')) || 0, agB = parseInt(b.getAttribute('data-agency')) || 0;
+        const scA = parseInt(a.getAttribute('data-score')) || 0, scB = parseInt(b.getAttribute('data-score')) || 0;
+        const wA = parseFloat(a.getAttribute('data-wage')) || 0, wB = parseFloat(b.getAttribute('data-wage')) || 0;
+        const cA = a.getAttribute('data-company') || '', cB = b.getAttribute('data-company') || '';
         switch (sortVal) {
-          case 'id_desc':
-            if (agencyA !== agencyB) return agencyA - agencyB;
-            return idB - idA;
-          case 'score_desc':
-            if (agencyA !== agencyB) return agencyA - agencyB;
-            if (scoreB !== scoreA) return scoreB - scoreA;
-            return idB - idA;
-          case 'id_raw_desc':
-            return idB - idA;
+          case 'score_desc': return agA !== agB ? agA - agB : (scB !== scA ? scB - scA : idB - idA);
+          case 'id_raw_desc': return idB - idA;
           case 'id_asc': return idA - idB;
-          case 'wage_desc': return wageB - wageA;
-          case 'wage_asc': return (wageA === 0 ? 9999 : wageA) - (wageB === 0 ? 9999 : wageB);
-          case 'company_asc': return compA.localeCompare(compB);
-          case 'company_desc': return compB.localeCompare(compA);
-          default:
-            if (agencyA !== agencyB) return agencyA - agencyB;
-            return idB - idA;
+          case 'wage_desc': return wB - wA;
+          case 'wage_asc': return (wA === 0 ? 9999 : wA) - (wB === 0 ? 9999 : wB);
+          case 'company_asc': return cA.localeCompare(cB);
+          case 'company_desc': return cB.localeCompare(cA);
+          default: return agA !== agB ? agA - agB : idB - idA;
         }
       });
       visibleRows.forEach(r => tbody.appendChild(r));
     }
 
-    // Update Result Counter
-    const total = rows.length;
-    document.getElementById('resultCount').textContent = `Zeige ${visibleCount} von ${total} Stellen`;
-
-    // Show reset button if any filter is active
-    const hasActiveFilters = (query !== '' || activeStatus !== 'all' || wageFilter !== 'all' || jobTypeFilter !== 'all' || agencyFilter !== 'all');
+    document.getElementById('resultCount').textContent = `Zeige ${visibleCount} von ${rows.length} Stellen`;
+    const hasActiveFilters = query !== '' || activeStatus !== 'all' || wageFilter !== 'all' || jobTypeFilter !== 'all' || agencyFilter !== 'all';
     document.getElementById('resetBtn').style.display = hasActiveFilters ? 'inline' : 'none';
   }
 
@@ -1810,15 +793,13 @@
     document.getElementById('searchClear').style.display = 'none';
     document.getElementById('wageFilter').value = 'all';
     document.getElementById('jobTypeFilter').value = 'all';
-    if (document.getElementById('agencyFilter')) document.getElementById('agencyFilter').value = 'all';
+    document.getElementById('agencyFilter').value = 'all';
     document.getElementById('sortSelect').value = 'id_desc';
     setStatusFilter('all');
   }
 
-
-  // Calculate Status Counts on Load
   function calculateStatusCounts() {
-    const rows = document.querySelectorAll('.job-row');
+    const rows = Array.from(document.querySelectorAll('.job-row')).filter(r => !r.dataset.softDeleted);
     let draft = 0, followup = 0, applied = 0, interview = 0, offer = 0, rejected = 0;
     rows.forEach(r => {
       const s = r.getAttribute('data-status');
@@ -1829,26 +810,124 @@
       else if (s === 'Zusage') offer++;
       else if (s === 'Absage') rejected++;
     });
+    document.getElementById('count-all').textContent = rows.length;
     document.getElementById('count-draft').textContent = draft;
-    const fuEl = document.getElementById('count-followup');
-    if (fuEl) fuEl.textContent = followup;
+    document.getElementById('count-followup').textContent = followup;
     document.getElementById('count-applied').textContent = applied;
     document.getElementById('count-interview').textContent = interview;
     document.getElementById('count-offer').textContent = offer;
     document.getElementById('count-rejected').textContent = rejected;
   }
 
-  // Modals management
+  // Squish & Collapse + FLIP Layout-Animation + 5s Undo-Toast
+  function deleteRowWithUndo(btn) {
+    const row = btn.closest('tr.job-row');
+    if (!row) return;
+    const appId = row.getAttribute('data-id');
+    const company = row.getAttribute('data-company-raw') || 'Stelle';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const siblings = Array.from(document.querySelectorAll('tr.job-row'))
+      .filter(r => r !== row && r.style.display !== 'none' && !r.dataset.softDeleted);
+    const firstRects = new Map(siblings.map(r => [r, r.getBoundingClientRect().top]));
+
+    row.classList.add('is-deleting');
+    const finishCollapse = () => {
+      row.dataset.softDeleted = '1';
+      row.style.display = 'none';
+      row.classList.remove('is-deleting');
+      calculateStatusCounts();
+      applyFilters();
+
+      if (!reduced) {
+        siblings.forEach(r => {
+          const prevTop = firstRects.get(r);
+          const newTop = r.getBoundingClientRect().top;
+          const delta = prevTop - newTop;
+          if (Math.abs(delta) > 1) {
+            r.style.transition = 'none';
+            r.style.transform = `translateY(${delta}px)`;
+            requestAnimationFrame(() => {
+              r.style.transition = 'transform var(--dur-base) var(--ease-spring)';
+              r.style.transform = 'translateY(0)';
+            });
+          }
+        });
+      }
+
+      const timer = setTimeout(async () => {
+        pendingDeletes.delete(appId);
+        try {
+          await fetch(`/api/applications/${appId}`, { method: 'DELETE' });
+          row.remove();
+        } catch (e) {}
+      }, 5000);
+      pendingDeletes.set(appId, { timer, row });
+
+      showToast(`„${company}“ gelöscht`, 'undo', 'Rückgängig', () => {
+        const entry = pendingDeletes.get(appId);
+        if (entry) {
+          clearTimeout(entry.timer);
+          pendingDeletes.delete(appId);
+          delete entry.row.dataset.softDeleted;
+          entry.row.style.display = '';
+          entry.row.classList.add('reveal-enter');
+          calculateStatusCounts();
+          applyFilters();
+          showToast(`„${company}“ wiederhergestellt`, 'success');
+        }
+      }, 5000);
+    };
+
+    setTimeout(finishCollapse, reduced ? 150 : 320);
+  }
+
+  // Modals mit Fokus-Trap & Rückkehr zum Auslöser
+  function getFocusable(container) {
+    return Array.from(container.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'));
+  }
+
+  function trapModalFocus(e, modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal) return;
+    const focusables = getFocusable(modal);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  function openModal(modalId, trigger = null) {
+    lastFocusedTrigger = trigger || document.activeElement;
+    activeModalId = modalId;
+    const modal = document.getElementById(modalId);
+    modal.classList.add('open');
+    const focusables = getFocusable(modal);
+    if (focusables.length) setTimeout(() => focusables[0].focus(), 30);
+  }
+
+  function closeModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) modal.classList.remove('open');
+    if (activeModalId === modalId) activeModalId = null;
+    if (lastFocusedTrigger && typeof lastFocusedTrigger.focus === 'function') {
+      lastFocusedTrigger.focus();
+      lastFocusedTrigger = null;
+    }
+  }
+
+  function handleBackdropClick(e, modalId) {
+    if (e.target.id === modalId) closeModal(modalId);
+  }
+
   function openNotesModal(btn) {
     document.getElementById('notesModalCompany').textContent = btn.getAttribute('data-company') || 'Notizen';
     document.getElementById('notesModalPosition').textContent = btn.getAttribute('data-position') || '';
     document.getElementById('notesModalBody').textContent = btn.getAttribute('data-notes') || '';
-    document.getElementById('notesModal').classList.add('open');
+    openModal('notesModal', btn);
   }
-  function openAddModal() {
-    document.getElementById('addModal').classList.add('open');
-  }
-  function openEditModal(id, company, location, distance, contact, job_url, notes) {
+
+  function openEditModal(id, company, location, distance, contact, job_url, notes, trigger) {
     document.getElementById('editCompanyHeading').textContent = company;
     document.getElementById('editForm').action = `/applications/${id}/edit`;
     document.getElementById('editLocation').value = location || '';
@@ -1856,8 +935,9 @@
     document.getElementById('editContact').value = contact || '';
     document.getElementById('editJobUrl').value = job_url || '';
     document.getElementById('editNotes').value = notes || '';
-    document.getElementById('editModal').classList.add('open');
+    openModal('editModal', trigger);
   }
+
   let currentTailorId = null;
   let currentTailorJobUrl = '';
   let portfolioProjectsLoaded = false;
@@ -1865,86 +945,79 @@
   async function loadPortfolioProjects(forceRefresh = false) {
     const container = document.getElementById('tailorProjectsList');
     if (portfolioProjectsLoaded && !forceRefresh) return;
-    container.innerHTML = '<span style="color:var(--text-muted);">Synchronisiere mit GitHub...</span>';
+    container.innerHTML = '<span class="onb-step-sub">Synchronisiere Projekte...</span>';
     try {
       const res = await fetch(`/api/portfolio/projects${forceRefresh ? '?refresh=true' : ''}`);
       const data = await res.json();
       const projects = data.projects || [];
-      if (projects.length === 0) {
-        container.innerHTML = '<span style="color:var(--text-muted);">Keine GitHub-Projekte gefunden.</span>';
+      if (!projects.length) {
+        container.innerHTML = '<span class="onb-step-sub">Keine Portfolio-Projekte hinterlegt.</span>';
         return;
       }
       container.innerHTML = projects.map(p => `
-        <label style="display:flex; align-items:flex-start; gap:0.5rem; cursor:pointer;">
-          <input type="checkbox" class="portfolio-project-cb" value="${p.key}" checked style="width:auto; margin-top:0.2rem;">
-          <span><strong>${p.repo_name || p.key}</strong> <span style="color:var(--text-muted);">(${p.tech || ''})</span></span>
+        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
+          <input type="checkbox" class="portfolio-project-cb" value="${p.key}" checked style="width:auto; margin-top:3px;">
+          <span><strong>${p.repo_name || p.key}</strong> <span class="onb-step-sub">(${p.tech || ''})</span></span>
         </label>
       `).join('');
       portfolioProjectsLoaded = true;
     } catch (err) {
-      container.innerHTML = '<span style="color:var(--rose);">Fehler beim Laden der Portfolio-Projekte.</span>';
+      container.innerHTML = '<span style="color:var(--status-rejected-badge);">Fehler beim Laden der Projekte.</span>';
     }
   }
 
-  function openTailorPreview(id, company, position, jobUrl = '') {
+  function openTailorPreview(id, company, position, jobUrl = '', trigger = null) {
     currentTailorId = id;
     currentTailorJobUrl = jobUrl || '';
     document.getElementById('tailorJobTitle').textContent = `${company} — ${position}`;
     document.getElementById('tailorStatusBox').style.display = 'none';
     document.getElementById('btnStartTailor').disabled = false;
-    document.getElementById('tailorModal').classList.add('open');
+    openModal('tailorModal', trigger);
     loadPortfolioProjects(false);
   }
+
   function triggerTailoring() {
     const statusBox = document.getElementById('tailorStatusBox');
     const statusText = document.getElementById('tailorStatusText');
     const btn = document.getElementById('btnStartTailor');
     statusBox.style.display = 'block';
     btn.disabled = true;
-    statusText.textContent = 'Analysiere Inserat & starte Gemini Pro Tailoring...';
-
+    statusText.textContent = 'Analysiere Inserat & erstelle Unterlagen...';
     const selectedProjects = Array.from(document.querySelectorAll('.portfolio-project-cb:checked')).map(cb => cb.value);
 
-    // Call the tailor endpoint
     fetch(`/api/applications/${currentTailorId}/tailor`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        web_search: document.getElementById('tailorWebSearch').checked,
-        selected_projects: selectedProjects
-      })
+      body: JSON.stringify({ web_search: document.getElementById('tailorWebSearch').checked, selected_projects: selectedProjects })
     })
-    .then(async r => {
-      const text = await r.text();
-      try { return JSON.parse(text); } catch { return { detail: text }; }
-    })
+    .then(async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return { detail: t }; } })
     .then(data => {
+      btn.disabled = false;
       if (data.status === 'ok') {
         lastCoverText = data.cover_letter_text || '';
         const coverBtn = data.cover_letter_url
-          ? `<a href="${data.cover_letter_url}" target="_blank" class="btn btn-secondary" style="font-size:0.8rem;">📄 Anschreiben (PDF)</a>`
-          : `<button type="button" onclick="copyTailoredCover(this)" class="btn btn-secondary" style="font-size:0.8rem;">📋 Anschreiben kopieren (Klartext)</button>`;
+          ? `<a href="${data.cover_letter_url}" target="_blank" class="btn btn-secondary btn-sm">Anschreiben (PDF)</a>`
+          : `<button type="button" onclick="copyTailoredCover(this)" class="btn btn-secondary btn-sm">Anschreiben kopieren</button>`;
         const modeNote = data.pdflatex_missing
-          ? `<div style="margin-top:0.4rem; font-size:0.78rem; color:var(--amber);">Hinweis: pdflatex fehlt lokal — eigener CV wurde übernommen &amp; Anschreiben als Klartext erzeugt.</div>`
+          ? `<div style="margin-top:6px; font-family:var(--font-mono); font-size:11.5px; color:var(--ink-muted);">Hinweis: pdflatex fehlt lokal — eigener CV übernommen &amp; Anschreiben als Klartext erzeugt.</div>`
           : '';
-        statusText.innerHTML = `✅ <strong>Erfolgreich generiert!</strong><br>
-          <span style="color:var(--text-muted); font-size:0.8rem;">${data.research_summary || ''}</span>${modeNote}<br><br>
-          <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+        statusText.innerHTML = `<strong>Erfolgreich generiert.</strong><div class="onb-step-sub" style="margin-top:4px;">${data.research_summary || ''}</div>${modeNote}
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;">
             ${coverBtn}
-            ${data.cv_url ? `<a href="${data.cv_url}" target="_blank" class="btn btn-secondary" style="font-size:0.8rem;">📄 Lebenslauf (PDF)</a>` : ''}
-            <button type="button" onclick="startNormalBrowserApply()" class="btn btn-primary" style="font-size:0.8rem;">🚀 Im Browser bewerben</button>
-            <button type="button" onclick="openPdfFolder()" class="btn btn-secondary" style="font-size:0.8rem;">📂 Ordner / Downloads</button>
-            <button type="button" onclick="markAsApplied()" class="btn btn-secondary" style="font-size:0.8rem; border-color:var(--emerald); color:var(--emerald);">✅ Als „Beworben“ markieren</button>
+            ${data.cv_url ? `<a href="${data.cv_url}" target="_blank" class="btn btn-secondary btn-sm">Lebenslauf (PDF)</a>` : ''}
+            <button type="button" onclick="startNormalBrowserApply()" class="btn btn-primary btn-sm">Im Browser bewerben</button>
+            <button type="button" onclick="openPdfFolder()" class="btn btn-secondary btn-sm">Ordner / Downloads</button>
+            <button type="button" onclick="markAsApplied()" class="btn btn-secondary btn-sm">Als Beworben markieren</button>
           </div>`;
-        btn.disabled = false;
+        showToast('Unterlagen generiert', 'success');
       } else {
         statusText.textContent = `Fehler: ${data.detail || 'Unbekannter Fehler'}`;
-        btn.disabled = false;
+        showToast(data.detail || 'Tailoring fehlgeschlagen', 'error');
       }
     })
     .catch(err => {
-      statusText.innerHTML = `❌ Verbindungsfehler: ${err}`;
       btn.disabled = false;
+      statusText.textContent = `Verbindungsfehler: ${err}`;
     });
   }
 
@@ -1952,84 +1025,55 @@
     const statusBox = document.getElementById('tailorStatusBox');
     const statusText = document.getElementById('tailorStatusText');
     const selectedProjects = Array.from(document.querySelectorAll('.portfolio-project-cb:checked')).map(cb => cb.value);
-
-    // 1. Inserat SOFORT (0 ms Wartezeit) im normalen Tab öffnen
-    if (currentTailorJobUrl) {
-      window.open(currentTailorJobUrl, '_blank', 'noopener,noreferrer');
-    }
-
-    // 2. Parallel dazu im Hintergrund Unterlagen generieren & Apply-Kit aktivieren
+    if (currentTailorJobUrl) window.open(currentTailorJobUrl, '_blank', 'noopener,noreferrer');
     statusBox.style.display = 'block';
-    statusText.innerHTML = '🌐 Inserat geöffnet — generiere parallel maßgeschneiderte Unterlagen im Hintergrund...';
+    statusText.textContent = 'Inserat geöffnet — bereite Apply-Kit im Hintergrund vor...';
 
     fetch(`/api/applications/${currentTailorId}/prepare-apply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        web_search: document.getElementById('tailorWebSearch').checked,
-        selected_projects: selectedProjects
-      })
+      body: JSON.stringify({ web_search: document.getElementById('tailorWebSearch').checked, selected_projects: selectedProjects })
     })
-      .then(async r => {
-        const text = await r.text();
-        try { return JSON.parse(text); } catch { return { detail: text }; }
-      })
-      .then(data => {
-        if (data.status === 'ok') {
-          const genBadge = data.generated_now ? 'Unterlagen fertig generiert & ' : '';
-          statusText.innerHTML = `🚀 <strong>${genBadge}Apply-Kit aktiv für ${data.company}!</strong><br>
-            Im geöffneten Tab einfach <strong>Alt+Shift+F</strong> drücken, um Formular, CV, Anschreiben & Studienzeugnis einzufügen.<br><br>
-            <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
-              ${data.job_url ? `<a href="${data.job_url}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="font-size:0.8rem;">🔗 Inserat erneut öffnen</a>` : ''}
-              <button type="button" onclick="openPdfFolder()" class="btn btn-secondary" style="font-size:0.8rem;">📂 PDF-Ordner</button>
-              <button type="button" onclick="markAsApplied()" class="btn btn-secondary" style="font-size:0.8rem; border-color:var(--emerald); color:var(--emerald);">✅ Als „Beworben“ markieren</button>
-            </div>`;
-        } else {
-          statusText.textContent = `Fehler: ${data.detail || 'Vorbereitung fehlgeschlagen'}`;
-        }
-      })
-      .catch(err => {
-        statusText.textContent = `Fehler: ${err}`;
-      });
+    .then(async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return { detail: t }; } })
+    .then(data => {
+      if (data.status === 'ok') {
+        statusText.innerHTML = `<strong>Apply-Kit aktiv für ${data.company}.</strong> Drücke im Inserat-Tab <strong>Alt+Shift+F</strong> zum Ausfüllen.
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;">
+            ${data.job_url ? `<a href="${data.job_url}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Inserat öffnen</a>` : ''}
+            <button type="button" onclick="openPdfFolder()" class="btn btn-secondary btn-sm">PDF-Ordner</button>
+            <button type="button" onclick="markAsApplied()" class="btn btn-secondary btn-sm">Als Beworben markieren</button>
+          </div>`;
+      } else {
+        statusText.textContent = `Fehler: ${data.detail || 'Vorbereitung fehlgeschlagen'}`;
+      }
+    })
+    .catch(err => { statusText.textContent = `Fehler: ${err}`; });
   }
 
   async function runDeadLinkCheck() {
-    const btn = document.getElementById('btnCheckLinks');
-    const oldHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.textContent = 'Prüfe Inserate...';
+    showToast('Prüfe Entwurf-Inserate auf tote Links...', 'success');
     try {
       const res = await fetch('/api/applications/check-links', { method: 'POST' });
       const data = await res.json();
       if (data.removed_count > 0) {
-        const names = data.removed.map(x => `• ${x.company} (${x.reason})`).join('\n');
-        alert(`🧹 ${data.checked} Entwürfe geprüft.\n${data.removed_count} abgelaufene Inserate entfernt:\n\n${names}`);
-        window.location.reload();
+        showToast(`${data.removed_count} abgelaufene Inserate entfernt (${data.checked} geprüft)`, 'success');
+        setTimeout(() => window.location.reload(), 1200);
       } else {
-        alert(`✅ Alle ${data.checked} Entwurf-Inserate sind noch aktiv!`);
+        showToast(`Alle ${data.checked} Entwürfe sind noch aktiv`, 'success');
       }
     } catch (err) {
-      alert(`Fehler beim Link-Check: ${err}`);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = oldHtml;
+      showToast(`Link-Check fehlgeschlagen: ${err}`, 'error');
     }
   }
 
   let scoutPollTimer = null;
   async function startLiveScout() {
-    const btn = document.getElementById('btnRunScout');
     const banner = document.getElementById('scoutLiveBanner');
     const title = document.getElementById('scoutBannerTitle');
-    const logEl = document.getElementById('scoutLogTail');
     const reloadBtn = document.getElementById('scoutReloadBtn');
-
     banner.style.display = 'block';
     reloadBtn.style.display = 'none';
-    title.style.color = 'var(--cobalt)';
-    title.textContent = '🔍 Job-Scout gestartet — durchsuche Portale...';
-    btn.disabled = true;
-
+    title.textContent = 'Job-Scout gestartet — durchsuche Portale...';
     try {
       await fetch('/api/scout/start', { method: 'POST' });
       if (scoutPollTimer) clearInterval(scoutPollTimer);
@@ -2037,68 +1081,52 @@
       pollScoutStatus();
     } catch (err) {
       title.textContent = `Fehler beim Starten: ${err}`;
-      btn.disabled = false;
     }
   }
 
   async function pollScoutStatus() {
-    const btn = document.getElementById('btnRunScout');
     const title = document.getElementById('scoutBannerTitle');
     const logEl = document.getElementById('scoutLogTail');
     const reloadBtn = document.getElementById('scoutReloadBtn');
-
     try {
       const res = await fetch('/api/scout/status');
       const data = await res.json();
-      if (data.log_tail) {
-        logEl.textContent = data.log_tail;
-        logEl.scrollTop = logEl.scrollHeight;
-      }
+      if (data.log_tail) { logEl.textContent = data.log_tail; logEl.scrollTop = logEl.scrollHeight; }
       if (!data.running) {
         clearInterval(scoutPollTimer);
         scoutPollTimer = null;
-        btn.disabled = false;
-        title.style.color = 'var(--emerald)';
-        title.textContent = '✅ Job-Scout abgeschlossen!';
+        title.textContent = 'Job-Scout abgeschlossen.';
         reloadBtn.style.display = 'inline-flex';
       }
     } catch (e) {}
   }
 
   async function runMailSync() {
-    const btn = document.getElementById('btnMailSync');
-    const oldHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.textContent = 'Prüfe Postfach...';
+    showToast('Prüfe Postfach (lokaler Vorfilter)...', 'success');
     try {
       const res = await fetch('/api/mail-sync', { method: 'POST' });
       const data = await res.json();
       if (res.ok) {
         if (data.updated_count > 0) {
-          const list = data.updates.map(u => `• ${u.company} → ${u.new_status}`).join('\n');
-          alert(`📬 Mail-Sync fertig (${data.scanned_headers} Header lokal gefiltert, ${data.matched_app_mails} Bewerbungsmails):\n\n${list}`);
-          window.location.reload();
+          showToast(`Mail-Sync: ${data.updated_count} Status aktualisiert`, 'success');
+          setTimeout(() => window.location.reload(), 1200);
         } else {
-          alert(`✅ Mail-Sync fertig!\n${data.scanned_headers} Header lokal geprüft (${data.matched_app_mails} Bewerbungs-Mails, ${data.llm_calls} LLM-Calls). Keine neuen Status-Updates.`);
+          showToast(`Mail-Sync fertig (${data.scanned_headers} Header geprüft, keine Updates)`, 'success');
         }
       } else {
-        alert(`Fehler: ${data.detail || 'Mail-Sync fehlgeschlagen'}`);
+        showToast(data.detail || 'Mail-Sync fehlgeschlagen', 'error');
       }
     } catch (err) {
-      alert(`Verbindungsfehler: ${err}`);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = oldHtml;
+      showToast(`Verbindungsfehler: ${err}`, 'error');
     }
   }
 
-  let lastCoverText = '';
   async function copyTailoredCover(btn) {
     if (!lastCoverText) return;
     try {
       await navigator.clipboard.writeText(lastCoverText);
       const old = btn.textContent;
-      btn.textContent = '✓ Kopiert';
+      btn.textContent = 'Kopiert';
       setTimeout(() => { btn.textContent = old; }, 1400);
     } catch (e) {}
   }
@@ -2111,11 +1139,52 @@
         const statusBox = document.getElementById('tailorStatusBox');
         const statusText = document.getElementById('tailorStatusText');
         statusBox.style.display = 'block';
-        const links = data.files.map(f => `<a href="${f.url}" target="_blank" download class="btn btn-secondary" style="font-size:0.78rem;">⬇ ${f.name}</a>`).join(' ');
-        statusText.innerHTML += `<div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid var(--border);"><strong>Direkt-Downloads:</strong><div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.4rem;">${links}</div></div>`;
+        const links = data.files.map(f => `<a href="${f.url}" target="_blank" download class="btn btn-secondary btn-sm">${f.name}</a>`).join(' ');
+        statusText.innerHTML += `<div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--line-strong);"><strong>Direkt-Downloads:</strong><div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${links}</div></div>`;
       }
     } catch (e) {}
   }
+
+  function toggleSkillRanking() {
+    const panel = document.getElementById('skillRankingPanel');
+    const btn = document.getElementById('btnSkillRank');
+    if (panel) {
+      const isOpen = panel.classList.toggle('open');
+      if (btn) {
+        btn.classList.toggle('is-active', isOpen);
+        btn.setAttribute('aria-expanded', String(isOpen));
+      }
+    }
+  }
+
+  function markAsApplied() {
+    fetch(`/api/applications/${currentTailorId}/mark-applied`, { method: 'POST' })
+      .then(r => r.json())
+      .then(data => { if (data.status === 'ok') window.location.reload(); });
+  }
+
+  function syncThemeToggleUI() {
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const btn = document.getElementById('btnThemeToggle');
+    const iconUse = document.getElementById('themeToggleIconUse');
+    const label = document.getElementById('themeToggleLabel');
+    if (btn) btn.setAttribute('aria-pressed', String(isDark));
+    if (iconUse) iconUse.setAttribute('href', isDark ? '#caat-sun' : '#caat-moon');
+    if (label) label.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+  }
+
+  function toggleTheme() {
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    if (isDark) {
+      delete document.documentElement.dataset.theme;
+      try { localStorage.setItem('caat_theme', 'light'); } catch (e) {}
+    } else {
+      document.documentElement.dataset.theme = 'dark';
+      try { localStorage.setItem('caat_theme', 'dark'); } catch (e) {}
+    }
+    syncThemeToggleUI();
+  }
+  syncThemeToggleUI();
 
   function dismissOnboarding() {
     localStorage.setItem('jt_onboarding_dismissed', '1');
@@ -2123,34 +1192,17 @@
     if (card) card.style.display = 'none';
   }
 
-  function toggleSkillRanking() {
-    const panel = document.getElementById('skillRankingPanel');
-    const btn = document.getElementById('btnSkillRank');
-    if (!panel) return;
-    const isOpen = panel.classList.toggle('open');
-    if (btn) btn.style.borderColor = isOpen ? 'var(--cobalt)' : '';
+  // Listen-Reveal mit Stagger (max. 8 gestaffelt, danach gleichzeitig)
+  function initRevealAnimation() {
+    const rows = Array.from(document.querySelectorAll('tr.job-row'));
+    rows.forEach((row, idx) => {
+      const delay = idx < 8 ? idx * 55 : 0;
+      row.style.setProperty('--reveal-delay', `${delay}ms`);
+      row.classList.add('reveal-enter');
+      row.addEventListener('animationend', () => row.classList.remove('reveal-enter'), { once: true });
+    });
   }
 
-  function markAsApplied() {
-    fetch(`/api/applications/${currentTailorId}/mark-applied`, { method: 'POST' })
-      .then(r => r.json())
-      .then(data => {
-        if (data.status === 'ok') {
-          window.location.reload();
-        }
-      });
-  }
-  function closeModal(modalId) {
-    document.getElementById(modalId).classList.remove('open');
-  }
-  function closeAllModals() {
-    document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
-  }
-  function handleBackdropClick(e, modalId) {
-    if (e.target.id === modalId) closeModal(modalId);
-  }
-
-  // Init
   document.addEventListener('DOMContentLoaded', () => {
     if (localStorage.getItem('jt_onboarding_dismissed') === '1') {
       const card = document.getElementById('onboardingCard');
@@ -2158,8 +1210,8 @@
     }
     calculateStatusCounts();
     applyFilters();
+    initRevealAnimation();
   });
 </script>
-
 </body>
 </html>

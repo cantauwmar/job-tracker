@@ -212,7 +212,8 @@ class TestDashboardIntegration(unittest.TestCase):
                 # DirectTech should appear BEFORE Hays in rendered HTML despite lower ID
                 self.assertLess(html.index("DirectTech GmbH"), html.index("Hays Recruiting"))
                 self.assertIn("Vermittler", html)
-                self.assertIn("✓ Python", html)
+                self.assertIn('class="badge-skill matched"', html)
+                self.assertIn(">Python<", html)
                 self.assertIn("Follow-Up", html)
             finally:
                 main.app.dependency_overrides.clear()
