@@ -42,7 +42,7 @@
   <div class="tabs" role="tablist" aria-label="Einstellungsbereiche">
     <button type="button" class="tab-btn active" role="tab" aria-selected="true" onclick="switchTab('profile', this)">
       <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-note"/></svg>
-      Profil &amp; Autofill
+      Profil &amp; CV
     </button>
     <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('scout', this)">
       <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-search"/></svg>
@@ -173,19 +173,120 @@
         </div>
       </div>
 
-      <div class="form-group full"><label for="p_languages">Sprachen</label><input id="p_languages"></div>
-      <div class="form-group full"><label for="p_skills_languages">Fachkenntnisse, Skills &amp; Schwerpunkte (branchenübergreifend, kommagetrennt)</label><input id="p_skills_languages" placeholder="z.B. Buchhaltung, DATEV, MS Excel oder Python, SQL, FastAPI"></div>
-      <div class="form-group full"><label for="p_skills_tools">Tools, Software &amp; Methoden</label><input id="p_skills_tools" placeholder="z.B. SAP, MS Office, Projektmanagement oder Linux, Git, Docker"></div>
-      <div class="form-group full"><label for="p_prompt_bio">Kurz-Bio für KI-Tailoring</label><textarea id="p_prompt_bio" rows="3"></textarea></div>
+      <!-- MASTER-CV BAUKASTEN (BRANCHENÜBERGREIFEND) -->
+      <div class="cv-builder-box" id="cvBuilderBox">
+        <div class="cv-builder-head">
+          <div>
+            <h3>Master-CV Baukasten (branchenübergreifend)</h3>
+            <p class="field-hint" id="presetDescHint">Wähle eine Branchen-Vorlage oder importiere einen vorhandenen Lebenslauf — leere Abschnitte werden im PDF automatisch ausgeblendet.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="previewMasterCV()">
+            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
+            Master-CV Vorschau / PDF
+          </button>
+        </div>
+
+        <div class="cv-import-banner">
+          <div class="cv-import-text">
+            <strong>1-Klick-Import aus vorhandenem Lebenslauf (PDF oder DOCX)</strong>
+            Deine Datei wird lokal ausgelesen und vor dem KI-Import mit PiiVault pseudonymisiert. Bestehende Kontaktdaten bleiben erhalten; du prüfst alle Stationen vor dem Speichern.
+          </div>
+          <div>
+            <input type="file" id="cvImportFile" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onchange="importCvFile(this)">
+            <button type="button" class="btn btn-primary btn-sm" id="btnImportCv" onclick="document.getElementById('cvImportFile').click()">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-upload"/></svg>
+              Lebenslauf importieren
+            </button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="p_cv_preset">Branchen-Vorlage (Preset)</label>
+            <select id="p_cv_preset" onchange="applyPresetUI()">
+              <option value="general">Allgemein / Büro &amp; Verwaltung</option>
+              <option value="care_social">Pflege, Gesundheit &amp; Soziales</option>
+              <option value="trades_logistics">Handwerk, Technik &amp; Logistik</option>
+              <option value="it_engineering">IT, Software &amp; Engineering</option>
+              <option value="creative_marketing">Kreativ, Medien &amp; Marketing</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="p_drivers_license">Führerschein / Mobilität (optional)</label>
+            <input id="p_drivers_license" placeholder="z.B. Führerschein Klasse B">
+          </div>
+          <div class="form-group full">
+            <label for="p_summary" id="lbl_summary">Kurzprofil (2–3 Sätze über dich &amp; deine Zielrolle)</label>
+            <textarea id="p_summary" rows="2" placeholder="Zuverlässige Fachkraft mit Erfahrung in..."></textarea>
+          </div>
+        </div>
+
+        <!-- Stationen: Berufserfahrung -->
+        <div class="cv-section-block">
+          <div class="cv-section-head">
+            <h4 id="cvHeadExperience">Berufserfahrung</h4>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addCvStation('experience')">
+              <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-add"/></svg>
+              Station hinzufügen
+            </button>
+          </div>
+          <div class="cv-station-list" id="cvExperienceList"></div>
+        </div>
+
+        <!-- Stationen: Aus- & Weiterbildung -->
+        <div class="cv-section-block">
+          <div class="cv-section-head">
+            <h4 id="cvHeadEducation">Aus- &amp; Weiterbildung</h4>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addCvStation('education')">
+              <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-add"/></svg>
+              Eintrag hinzufügen
+            </button>
+          </div>
+          <div class="cv-station-list" id="cvEducationList"></div>
+        </div>
+
+        <!-- Stationen: Projekte / Engagement -->
+        <div class="cv-section-block">
+          <div class="cv-section-head">
+            <h4 id="cvHeadProjects">Projekte &amp; Engagement (optional)</h4>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addCvStation('projects')">
+              <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-add"/></svg>
+              Eintrag hinzufügen
+            </button>
+          </div>
+          <div class="cv-station-list" id="cvProjectsList"></div>
+        </div>
+
+        <!-- Stationen: Zertifikate & Qualifikationen -->
+        <div class="cv-section-block">
+          <div class="cv-section-head">
+            <h4 id="cvHeadCertificates">Zertifikate &amp; Weiterbildungen (optional)</h4>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addCvStation('certificates')">
+              <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-add"/></svg>
+              Eintrag hinzufügen
+            </button>
+          </div>
+          <div class="cv-station-list" id="cvCertificatesList"></div>
+        </div>
+      </div>
+
+      <div class="form-group full"><label for="p_languages" id="lbl_languages">Sprachen</label><input id="p_languages" placeholder="z.B. Deutsch (Muttersprache), Englisch (B2)"></div>
+      <div class="form-group full"><label for="p_skills_languages" id="lbl_skills_core">Fachkenntnisse, Skills &amp; Schwerpunkte (kommagetrennt)</label><input id="p_skills_languages" placeholder="z.B. Buchhaltung, DATEV, MS Excel oder Python, SQL, FastAPI"></div>
+      <div class="form-group full"><label for="p_skills_tools" id="lbl_skills_tools">Tools, Software &amp; Methoden</label><input id="p_skills_tools" placeholder="z.B. SAP, MS Office, Projektmanagement oder Linux, Git, Docker"></div>
+      <div class="form-group full"><label for="p_prompt_bio">Zusatz-Hinweise für KI-Anschreiben (optional)</label><textarea id="p_prompt_bio" rows="2"></textarea></div>
     </div>
     <div class="panel-actions">
       <span class="status-msg" id="msgProfile"></span>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" onclick="previewMasterCV()">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
+          Master-CV Vorschau
+        </button>
         <button type="button" class="btn btn-secondary" onclick="discoverSkills()">
           <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-sparkle"/></svg>
-          Skills aus Lebenslauf &amp; Zielrollen erkennen
+          Skills erkennen
         </button>
-        <button type="button" class="btn btn-primary" onclick="saveProfile()">Profil speichern</button>
+        <button type="button" class="btn btn-primary" onclick="saveProfile()">Profil &amp; CV speichern</button>
       </div>
     </div>
   </section>
@@ -486,13 +587,19 @@
       `<button type="button" class="diag-pill ${diag.mail_bridge_exists ? 'ok' : ''}" onclick="switchTab('mail')">${diag.mail_bridge_exists ? 'Thunderbird-Bridge aktiv' : 'Direkt-IMAP / Mail-Client'}</button>`,
     ].join('');
 
-    const selectFields = new Set(['salutation', 'citizenship', 'work_authorization', 'willing_to_relocate', 'cv_mode']);
+    const selectFields = new Set(['salutation', 'citizenship', 'work_authorization', 'willing_to_relocate', 'cv_mode', 'cv_preset']);
     document.querySelectorAll('[id^="p_"]').forEach(el => {
       const k = el.id.slice(2);
-      const val = k === 'cv_mode' && !rawProfile[k] ? (diag.custom_cv_exists ? 'hybrid' : 'latex') : rawProfile[k];
+      let val = rawProfile[k];
+      if (k === 'cv_mode' && !val) val = diag.custom_cv_exists ? 'hybrid' : 'latex';
+      if (k === 'cv_preset' && !val) val = 'general';
       if (selectFields.has(k)) setSelectValue(el, val);
       else el.value = val || '';
     });
+
+    await loadCvPresets();
+    hydrateCvStationsFromProfile(rawProfile);
+    applyPresetUI();
 
     const st = rawSources.settings || {};
     document.getElementById('s_min_wage').value = st.min_hourly_wage ?? 16.5;
@@ -512,13 +619,256 @@
     document.getElementById('e_imap_pw').value = env.IMAP_PASSWORD || '';
   }
 
-  async function saveProfile() {
+  let cvPresets = {};
+  let cvState = { experience: [], education: [], projects: [], certificates: [] };
+
+  async function loadCvPresets() {
+    if (Object.keys(cvPresets).length > 0) return;
+    try {
+      const res = await fetch('/api/cv/presets');
+      const data = await res.json();
+      cvPresets = data.presets || {};
+    } catch (e) {}
+  }
+
+  function escAttr(v) {
+    return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function hydrateCvStationsFromProfile(prof) {
+    cvState.experience = Array.isArray(prof.experience) ? prof.experience.map(x => ({
+      role: x.role || '', organization: x.organization || '', period: x.period || '', location: x.location || '',
+      bullets: Array.isArray(x.bullets) ? x.bullets.join('\n') : (x.bullets || '')
+    })) : [];
+    cvState.education = Array.isArray(prof.education) ? prof.education.map(x => ({
+      title: x.title || '', institution: x.institution || '', period: x.period || '', details: x.details || ''
+    })) : [];
+    cvState.projects = Array.isArray(prof.projects) ? prof.projects.map(x => ({
+      key: x.key || '', title: x.title || '', tech: x.tech || '', year: x.year || '',
+      bullets: Array.isArray(x.bullets) ? x.bullets.join('\n') : (x.bullets || '')
+    })) : [];
+    cvState.certificates = Array.isArray(prof.certificates) ? prof.certificates.map(x => ({
+      title: x.title || '', issuer: x.issuer || '', year: x.year || ''
+    })) : [];
+    renderAllCvStations();
+  }
+
+  function applyPresetUI() {
+    const key = document.getElementById('p_cv_preset')?.value || 'general';
+    const p = cvPresets[key];
+    if (!p) return;
+    const h = p.headings || {};
+    const sl = p.skill_labels || {};
+    const ph = p.placeholders || {};
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el && txt) el.textContent = txt; };
+    const setPh = (id, txt) => { const el = document.getElementById(id); if (el && txt) el.placeholder = txt; };
+
+    setTxt('presetDescHint', p.description);
+    setTxt('cvHeadExperience', h.experience);
+    setTxt('cvHeadEducation', h.education);
+    setTxt('cvHeadProjects', (h.projects || 'Projekte') + ' (optional)');
+    setTxt('cvHeadCertificates', (h.certificates || 'Zertifikate') + ' (optional)');
+    setTxt('lbl_skills_core', (sl.core || 'Fachkenntnisse') + ' (kommagetrennt)');
+    setTxt('lbl_skills_tools', sl.tools || 'Tools & Software');
+    setTxt('lbl_languages', sl.languages || 'Sprachen');
+    setPh('p_summary', ph.summary);
+    setPh('p_skills_languages', ph.skills_core);
+    setPh('p_skills_tools', ph.skills_tools);
+    setPh('p_drivers_license', ph.drivers_license);
+    renderAllCvStations();
+  }
+
+  function syncCvStationsFromDOM() {
+    cvState.experience = Array.from(document.querySelectorAll('#cvExperienceList .cv-station-card')).map(card => ({
+      role: card.querySelector('[data-f="role"]').value.trim(),
+      organization: card.querySelector('[data-f="organization"]').value.trim(),
+      period: card.querySelector('[data-f="period"]').value.trim(),
+      location: card.querySelector('[data-f="location"]').value.trim(),
+      bullets: card.querySelector('[data-f="bullets"]').value,
+    }));
+    cvState.education = Array.from(document.querySelectorAll('#cvEducationList .cv-station-card')).map(card => ({
+      title: card.querySelector('[data-f="title"]').value.trim(),
+      institution: card.querySelector('[data-f="institution"]').value.trim(),
+      period: card.querySelector('[data-f="period"]').value.trim(),
+      details: card.querySelector('[data-f="details"]').value.trim(),
+    }));
+    cvState.projects = Array.from(document.querySelectorAll('#cvProjectsList .cv-station-card')).map((card, i) => ({
+      key: card.getAttribute('data-key') || `proj_${i + 1}`,
+      title: card.querySelector('[data-f="title"]').value.trim(),
+      tech: card.querySelector('[data-f="tech"]').value.trim(),
+      year: card.querySelector('[data-f="year"]').value.trim(),
+      bullets: card.querySelector('[data-f="bullets"]').value,
+    }));
+    cvState.certificates = Array.from(document.querySelectorAll('#cvCertificatesList .cv-station-card')).map(card => ({
+      title: card.querySelector('[data-f="title"]').value.trim(),
+      issuer: card.querySelector('[data-f="issuer"]').value.trim(),
+      year: card.querySelector('[data-f="year"]').value.trim(),
+    }));
+  }
+
+  function addCvStation(kind) {
+    syncCvStationsFromDOM();
+    if (kind === 'experience') cvState.experience.push({ role: '', organization: '', period: '', location: '', bullets: '' });
+    if (kind === 'education') cvState.education.push({ title: '', institution: '', period: '', details: '' });
+    if (kind === 'projects') cvState.projects.push({ key: '', title: '', tech: '', year: '', bullets: '' });
+    if (kind === 'certificates') cvState.certificates.push({ title: '', issuer: '', year: '' });
+    renderAllCvStations();
+  }
+
+  function removeCvStation(kind, idx) {
+    syncCvStationsFromDOM();
+    cvState[kind].splice(idx, 1);
+    renderAllCvStations();
+  }
+
+  function renderAllCvStations() {
+    const key = document.getElementById('p_cv_preset')?.value || 'general';
+    const ph = (cvPresets[key] && cvPresets[key].placeholders) || {};
+
+    const expEl = document.getElementById('cvExperienceList');
+    if (expEl) {
+      expEl.innerHTML = cvState.experience.length ? cvState.experience.map((item, i) => `
+        <div class="cv-station-card">
+          <div class="cv-station-card-head">
+            <span class="cv-station-idx">STATION #${i + 1}</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="removeCvStation('experience', ${i})">Entfernen</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Position / Rolle</label><input data-f="role" value="${escAttr(item.role)}" placeholder="${escAttr(ph.exp_role || 'z.B. Sachbearbeitung')}"></div>
+            <div class="form-group"><label>Arbeitgeber / Einrichtung</label><input data-f="organization" value="${escAttr(item.organization)}" placeholder="${escAttr(ph.exp_org || 'z.B. Muster GmbH')}"></div>
+            <div class="form-group"><label>Zeitraum</label><input data-f="period" value="${escAttr(item.period)}" placeholder="z.B. 03/2021 – heute"></div>
+            <div class="form-group"><label>Ort (optional)</label><input data-f="location" value="${escAttr(item.location)}" placeholder="z.B. Berlin"></div>
+            <div class="form-group full"><label>Aufgaben &amp; Erfolge (eine Zeile pro Stichpunkt)</label><textarea data-f="bullets" rows="3" placeholder="${escAttr(ph.exp_bullets || '')}">${escAttr(item.bullets)}</textarea></div>
+          </div>
+        </div>`).join('') : '<div class="cv-empty-hint">Noch keine Station eingetragen — klicke oben auf „Station hinzufügen“ oder nutze den 1-Klick-Import.</div>';
+    }
+
+    const eduEl = document.getElementById('cvEducationList');
+    if (eduEl) {
+      eduEl.innerHTML = cvState.education.length ? cvState.education.map((item, i) => `
+        <div class="cv-station-card">
+          <div class="cv-station-card-head">
+            <span class="cv-station-idx">AUSBILDUNG #${i + 1}</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="removeCvStation('education', ${i})">Entfernen</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Abschluss / Weiterbildung</label><input data-f="title" value="${escAttr(item.title)}" placeholder="${escAttr(ph.edu_title || 'z.B. Ausbildung / Studium')}"></div>
+            <div class="form-group"><label>Einrichtung / Schule / Hochschule</label><input data-f="institution" value="${escAttr(item.institution)}" placeholder="${escAttr(ph.edu_inst || 'z.B. IHK / Hochschule')}"></div>
+            <div class="form-group"><label>Zeitraum</label><input data-f="period" value="${escAttr(item.period)}" placeholder="z.B. 10/2020 – 09/2023"></div>
+            <div class="form-group"><label>Schwerpunkt / Details (optional)</label><input data-f="details" value="${escAttr(item.details)}" placeholder="z.B. Schwerpunkt, Abschlussnote"></div>
+          </div>
+        </div>`).join('') : '<div class="cv-empty-hint">Leer — im Lebenslauf werden dann automatisch deine oberen Basis-Felder (Hochschule/Abschluss) verwendet.</div>';
+    }
+
+    const projEl = document.getElementById('cvProjectsList');
+    if (projEl) {
+      projEl.innerHTML = cvState.projects.length ? cvState.projects.map((item, i) => `
+        <div class="cv-station-card" data-key="${escAttr(item.key)}">
+          <div class="cv-station-card-head">
+            <span class="cv-station-idx">EINTRAG #${i + 1}</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="removeCvStation('projects', ${i})">Entfernen</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Titel</label><input data-f="title" value="${escAttr(item.title)}" placeholder="z.B. Projekt, Ehrenamt oder Kampagne"></div>
+            <div class="form-group"><label>Kontext / Tools</label><input data-f="tech" value="${escAttr(item.tech)}" placeholder="z.B. Organisation, Software oder Methoden"></div>
+            <div class="form-group"><label>Jahr / Zeitraum</label><input data-f="year" value="${escAttr(item.year)}" placeholder="z.B. 2025"></div>
+            <div class="form-group full"><label>Beschreibung (eine Zeile pro Stichpunkt)</label><textarea data-f="bullets" rows="2">${escAttr(item.bullets)}</textarea></div>
+          </div>
+        </div>`).join('') : '<div class="cv-empty-hint">Optional — bleibt dieser Bereich leer, wird er im Lebenslauf komplett ausgeblendet.</div>';
+    }
+
+    const certEl = document.getElementById('cvCertificatesList');
+    if (certEl) {
+      certEl.innerHTML = cvState.certificates.length ? cvState.certificates.map((item, i) => `
+        <div class="cv-station-card">
+          <div class="cv-station-card-head">
+            <span class="cv-station-idx">ZERTIFIKAT #${i + 1}</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="removeCvStation('certificates', ${i})">Entfernen</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Bezeichnung</label><input data-f="title" value="${escAttr(item.title)}" placeholder="z.B. Ersthelfer, Ausbilderschein, Staplerschein, SAP"></div>
+            <div class="form-group"><label>Aussteller (optional)</label><input data-f="issuer" value="${escAttr(item.issuer)}" placeholder="z.B. IHK, DRK, TÜV"></div>
+            <div class="form-group"><label>Jahr</label><input data-f="year" value="${escAttr(item.year)}" placeholder="z.B. 2024"></div>
+          </div>
+        </div>`).join('') : '<div class="cv-empty-hint">Optional — wird bei Leerstand im Lebenslauf ausgeblendet.</div>';
+    }
+  }
+
+  function collectCurrentProfile() {
+    syncCvStationsFromDOM();
     const updated = { ...rawProfile };
     document.querySelectorAll('[id^="p_"]').forEach(el => { updated[el.id.slice(2)] = el.value.trim(); });
+    updated.experience = cvState.experience
+      .filter(x => x.role || x.organization)
+      .map(x => ({ ...x, bullets: x.bullets.split('\n').map(s => s.trim()).filter(Boolean) }));
+    updated.education = cvState.education.filter(x => x.title || x.institution);
+    updated.projects = cvState.projects
+      .filter(x => x.title)
+      .map(x => ({ ...x, bullets: x.bullets.split('\n').map(s => s.trim()).filter(Boolean) }));
+    updated.certificates = cvState.certificates.filter(x => x.title);
+    return updated;
+  }
+
+  async function importCvFile(inputEl) {
+    const file = inputEl.files && inputEl.files[0];
+    if (!file) return;
+    const btn = document.getElementById('btnImportCv');
+    if (btn) btn.disabled = true;
+    setMsg('msgProfile', `Importiere „${file.name}“ mit lokalem PII-Schutz...`);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/cv/import', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg('msgProfile', data.detail || 'CV-Import fehlgeschlagen.', false);
+        return;
+      }
+      const imp = data.imported || {};
+      if (imp.cv_preset) setSelectValue(document.getElementById('p_cv_preset'), imp.cv_preset);
+      if (imp.summary) document.getElementById('p_summary').value = imp.summary;
+      if (imp.drivers_license) document.getElementById('p_drivers_license').value = imp.drivers_license;
+      if (imp.skills_languages) document.getElementById('p_skills_languages').value = imp.skills_languages;
+      if (imp.skills_tools) document.getElementById('p_skills_tools').value = imp.skills_tools;
+      if (imp.languages) document.getElementById('p_languages').value = imp.languages;
+      hydrateCvStationsFromProfile(imp);
+      applyPresetUI();
+      setMsg('msgProfile', 'Lebenslauf importiert! Bitte Stationen kurz prüfen und dann auf „Profil & CV speichern“ klicken.');
+    } catch (e) {
+      setMsg('msgProfile', `Import-Fehler: ${e}`, false);
+    } finally {
+      if (btn) btn.disabled = false;
+      inputEl.value = '';
+    }
+  }
+
+  async function previewMasterCV() {
+    const profile = collectCurrentProfile();
+    setMsg('msgProfile', 'Erstelle Master-CV Vorschau...');
+    try {
+      const res = await fetch('/api/cv/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg('msgProfile', data.detail || 'Vorschau fehlgeschlagen.', false);
+        return;
+      }
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+      setMsg('msgProfile', data.mode === 'pdf' ? 'LaTeX-PDF Vorschau geöffnet.' : 'Druckfertige A4-HTML-Vorschau geöffnet (mit „Als PDF drucken“).');
+    } catch (e) {
+      setMsg('msgProfile', `Vorschau-Fehler: ${e}`, false);
+    }
+  }
+
+  async function saveProfile() {
+    const updated = collectCurrentProfile();
     const res = await fetch('/api/settings/profile', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated),
     });
-    if (res.ok) { rawProfile = updated; setMsg('msgProfile', 'Profil gespeichert (sofort aktiv).'); loadAllSettings(); }
+    if (res.ok) { rawProfile = updated; setMsg('msgProfile', 'Profil & Lebenslauf gespeichert (sofort aktiv).'); loadAllSettings(); }
     else setMsg('msgProfile', 'Fehler beim Speichern.', false);
   }
 

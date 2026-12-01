@@ -1,0 +1,174 @@
+"""Unit-Tests für den branchenübergreifenden Master-CV Builder (Presets, DOCX/PDF, PII-Import, LaTeX & HTML)."""
+
+import io
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+from harness.cv_builder import (
+    CV_PRESETS,
+    extract_cv_text_from_bytes,
+    import_cv_with_llm,
+    render_master_cv_html,
+)
+from harness.tailor import render_cv_tex
+
+
+def _make_minimal_docx(paragraphs: list[str]) -> bytes:
+    buf = io.BytesIO()
+    body_xml = "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paragraphs)
+    doc_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{body_xml}</w:body></w:document>"
+    )
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", doc_xml.encode("utf-8"))
+    return buf.getvalue()
+
+
+class TestCvBuilder(unittest.TestCase):
+    def test_five_industry_presets_present_and_complete(self):
+        expected = {"general", "care_social", "trades_logistics", "it_engineering", "creative_marketing"}
+        self.assertEqual(set(CV_PRESETS.keys()), expected)
+        for key, preset in CV_PRESETS.items():
+            self.assertIn("headings", preset, key)
+            self.assertIn("skill_labels", preset, key)
+            self.assertIn("placeholders", preset, key)
+
+    def test_extract_docx_text_without_external_deps(self):
+        docx_bytes = _make_minimal_docx([
+            "Lebenslauf Erika Musterfrau",
+            "Pflegefachkraft bei Klinikum Nord (2019 - heute)",
+            "Fortbildung Wundmanagement (2023)",
+        ])
+        text = extract_cv_text_from_bytes("cv.docx", docx_bytes)
+        self.assertIn("Pflegefachkraft bei Klinikum Nord", text)
+        self.assertIn("Fortbildung Wundmanagement", text)
+
+    def test_import_cv_with_llm_scrubs_pii_and_unscrubs_result(self):
+        docx_bytes = _make_minimal_docx([
+            "Erika Musterfrau, Beispielweg 9, erika@example.org",
+            "Sachbearbeiterin bei Verwaltung Berlin (2020 - heute)",
+            "MS Office, SAP, Kundenbetreuung",
+        ])
+        captured_prompts = []
+
+        fake_resp = MagicMock()
+        fake_resp.text = json.dumps({
+            "cv_preset": "general",
+            "summary": "Erfahrene Sachbearbeiterin für [KANDIDAT_NAME].",
+            "experience": [{
+                "role": "Sachbearbeiterin",
+                "organization": "Verwaltung Berlin",
+                "period": "2020 - heute",
+                "location": "Berlin",
+                "bullets": ["Kundenbetreuung und Terminplanung"],
+            }],
+            "education": [],
+            "projects": [],
+            "certificates": [],
+            "skills_languages": "Kundenbetreuung, Sachbearbeitung",
+            "skills_tools": "MS Office, SAP",
+            "languages": "Deutsch (Muttersprache)",
+            "drivers_license": "Klasse B",
+        })
+
+        fake_client = MagicMock()
+        def _gen(**kwargs):
+            captured_prompts.append(kwargs.get("contents", ""))
+            return fake_resp
+        fake_client.models.generate_content.side_effect = _gen
+
+        with patch("google.genai.Client", return_value=fake_client):
+            result = import_cv_with_llm(
+                "lebenslauf.docx",
+                docx_bytes,
+                current_profile={"name": "Erika Musterfrau", "email": "erika@example.org", "street": "Beispielweg 9"},
+                api_key="fake-key",
+            )
+
+        self.assertEqual(len(captured_prompts), 1)
+        self.assertNotIn("Erika Musterfrau", captured_prompts[0])
+        self.assertNotIn("erika@example.org", captured_prompts[0])
+        self.assertIn("[KANDIDAT_NAME]", captured_prompts[0])
+        self.assertEqual(result["cv_preset"], "general")
+        self.assertIn("Erika Musterfrau", result["summary"])
+        self.assertEqual(result["experience"][0]["role"], "Sachbearbeiterin")
+
+    def test_render_cv_tex_and_html_omit_empty_sections_for_non_it(self):
+        profile = {
+            "name": "Erika Musterfrau",
+            "email": "erika@example.org",
+            "city": "Berlin",
+            "cv_preset": "care_social",
+            "summary": "Empathische Pflegefachkraft mit Schwerpunkt ambulante Versorgung.",
+            "drivers_license": "Führerschein Klasse B",
+            "experience": [{
+                "role": "Pflegefachkraft",
+                "organization": "Diakonie Berlin",
+                "period": "2020 – heute",
+                "location": "Berlin",
+                "bullets": ["Grund- und Behandlungspflege", "Digitale Pflegedokumentation"],
+            }],
+            "education": [{
+                "title": "Examen Gesundheits- und Krankenpflege",
+                "institution": "Pflegeschule Berlin",
+                "period": "2017 – 2020",
+                "details": "",
+            }],
+            "projects": [],
+            "certificates": [{"title": "Wundexpertin ICW", "issuer": "ICW", "year": "2023"}],
+            "skills_languages": "Grundpflege, Wundversorgung",
+            "skills_tools": "Medifox, Vivendi",
+            "languages": "Deutsch (Muttersprache)",
+        }
+
+        tex = render_cv_tex(data=None, photo_filename=None, profile_override=profile)
+        self.assertIn("Berufliche Praxis", tex)
+        self.assertIn("Wundexpertin ICW", tex)
+        self.assertIn("Führerschein Klasse B", tex)
+        # Keine IT-Altlasten im Pflege-CV
+        self.assertNotIn("Software-", tex)
+        self.assertNotIn("Programmiersprachen", tex)
+        self.assertNotIn("GitHub:", tex)
+
+        html_out = render_master_cv_html(profile)
+        self.assertIn("Berufliche Praxis &amp; Stationen", html_out)
+        self.assertIn("Wundexpertin ICW", html_out)
+        self.assertNotIn("Ehrenamt &amp; Besondere Projekte", html_out)
+
+    def test_api_cv_presets_and_html_preview(self):
+        import main
+        client = TestClient(main.app)
+
+        r_presets = client.get("/api/cv/presets")
+        self.assertEqual(r_presets.status_code, 200)
+        self.assertIn("care_social", r_presets.json()["presets"])
+
+        r_prev = client.post("/api/cv/preview", json={
+            "mode": "html",
+            "profile": {
+                "name": "Test Person",
+                "cv_preset": "trades_logistics",
+                "summary": "Erfahrener Fachlagerist",
+                "drivers_license": "Staplerschein",
+                "experience": [{"role": "Fachlagerist", "organization": "Nord Logistik", "period": "2021–2026", "location": "Berlin", "bullets": ["Kommissionierung"]}],
+            },
+        })
+        self.assertEqual(r_prev.status_code, 200)
+        self.assertEqual(r_prev.json()["mode"], "html")
+
+        r_html = client.get("/cv/preview")
+        self.assertEqual(r_html.status_code, 200)
+        self.assertIn("Fachlagerist", r_html.text)
+        self.assertIn("Staplerschein", r_html.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

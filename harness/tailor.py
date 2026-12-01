@@ -534,69 +534,93 @@ def build_project_block(key: str, all_projects: List[dict]) -> str:
 
 
 def _build_education_tex(profile: dict) -> str:
+    from harness.cv_builder import _normalize_education_list
+
+    items = _normalize_education_list(profile)
     lines: List[str] = []
-    degree = escape_latex(profile.get("degree", ""))
-    uni = escape_latex(profile.get("university", ""))
-    period = escape_latex(profile.get("study_period", ""))
-    focus = escape_latex(profile.get("study_focus", ""))
-    if degree or uni:
+    for item in items:
+        title = escape_latex(item["title"])
+        inst = escape_latex(item["institution"])
+        period = escape_latex(item["period"])
+        details = escape_latex(item["details"])
+        inst_part = rf" $\mid$ \textit{{{inst}}}" if inst else ""
         period_part = rf" \hfill \textbf{{{period}}}" if period else ""
-        lines.append(rf"\textbf{{{degree}}} $\mid$ \textit{{{uni}}}{period_part}\\")
-        if focus:
-            lines.append(rf"{{\small Schwerpunkte: {focus}}}\\[2.5pt]")
-
-    prior_title = escape_latex(profile.get("prior_education_title", ""))
-    prior_uni = escape_latex(profile.get("prior_education_uni", ""))
-    prior_period = escape_latex(profile.get("prior_education_period", ""))
-    prior_details = escape_latex(profile.get("prior_education_details", ""))
-    prior_plain = escape_latex(profile.get("prior_education", ""))
-    if prior_title or prior_uni:
-        p_period = rf" \hfill \textbf{{{prior_period}}}" if prior_period else ""
-        lines.append(rf"\textbf{{{prior_title}}} $\mid$ \textit{{{prior_uni}}}{p_period}\\")
-        if prior_details:
-            lines.append(rf"{{\small {prior_details}}}\\[2.5pt]")
-    elif prior_plain:
-        lines.append(rf"{prior_plain}\\[2.5pt]")
-
-    school_title = escape_latex(profile.get("school_title") or profile.get("school", ""))
-    school_name = escape_latex(profile.get("school_name", ""))
-    school_period = escape_latex(profile.get("school_period", ""))
-    school_details = escape_latex(profile.get("school_details", ""))
-    if school_title:
-        name_part = rf" $\mid$ \textit{{{school_name}}}" if school_name else ""
-        s_period = rf" \hfill \textbf{{{school_period}}}" if school_period else ""
-        lines.append(rf"\textbf{{{school_title}}}{name_part}{s_period}\\")
-        if school_details:
-            lines.append(rf"{{\small {school_details}}}")
-
-    return "\n".join(lines) if lines else r"\textbf{Studium}"
+        lines.append(rf"\textbf{{{title}}}{inst_part}{period_part}\\")
+        if details:
+            lines.append(rf"{{\small {details}}}\\[2.5pt]")
+    return "\n".join(lines)
 
 
 def _build_experience_tex(profile: dict) -> str:
-    internship = (profile.get("internship") or "").strip()
-    if not internship:
-        return r"\textbf{Praktische IT-Erfahrung}"
-    parts = [p.strip() for p in internship.split("|") if p.strip()]
-    if len(parts) >= 2:
-        role = escape_latex(parts[0])
-        org = escape_latex(parts[1])
-        loc = escape_latex(parts[2]) if len(parts) > 2 else escape_latex(profile.get("city", ""))
-        loc_part = rf" \hfill \textbf{{{loc}}}" if loc else ""
-        bullets = "".join(f"\n    \\item {escape_latex(b)}" for b in parts[3:])
-        header = rf"\textbf{{{role}}} $\mid$ \textit{{{org}}}{loc_part}\\"
+    from harness.cv_builder import _normalize_experience_list
+
+    items = _normalize_experience_list(profile)
+    blocks: List[str] = []
+    for item in items:
+        role = escape_latex(item["role"])
+        org = escape_latex(item["organization"])
+        meta_right = " · ".join(x for x in (item["location"], item["period"]) if x)
+        org_part = rf" $\mid$ \textit{{{org}}}" if org else ""
+        right_part = rf" \hfill \textbf{{{escape_latex(meta_right)}}}" if meta_right else ""
+        header = rf"\textbf{{{role}}}{org_part}{right_part}\\"
+        bullets = "".join(f"\n    \\item {escape_latex(b)}" for b in item["bullets"])
         if bullets:
-            return f"{header}\n\\begin{{cvitems}}{bullets}\n\\end{{cvitems}}"
-        return header
-    return rf"\textbf{{{escape_latex(internship)}}}"
+            blocks.append(f"{header}\n\\begin{{cvitems}}{bullets}\n\\end{{cvitems}}")
+        else:
+            blocks.append(f"{header}\\[2pt]")
+    return "\n\n".join(blocks)
+
+
+def _build_certificates_tex(profile: dict) -> str:
+    from harness.cv_builder import _normalize_certificates_list
+
+    items = _normalize_certificates_list(profile)
+    lines: List[str] = []
+    for c in items:
+        title = escape_latex(c["title"])
+        issuer = escape_latex(c["issuer"])
+        year = escape_latex(c["year"])
+        issuer_part = rf" $\mid$ \textit{{{issuer}}}" if issuer else ""
+        year_part = rf" \hfill \textbf{{{year}}}" if year else ""
+        lines.append(rf"\textbf{{{title}}}{issuer_part}{year_part}\\")
+    return "\n".join(lines)
 
 
 def render_cv_tex(
-    data: TailoredApplication,
+    data: Optional[TailoredApplication] = None,
     selected_projects: Optional[List[str]] = None,
     photo_filename: Optional[str] = None,
+    profile_override: Optional[dict] = None,
 ) -> str:
-    profile = load_profile() or PROFILE
-    all_projects = get_portfolio_projects()
+    from harness.cv_builder import get_preset
+
+    profile = profile_override if profile_override is not None else (load_profile() or PROFILE)
+    preset = get_preset(profile.get("cv_preset"))
+    headings = preset["headings"]
+    skill_labels = preset["skill_labels"]
+
+    # Projekte aus profile.projects (oder Fallback get_portfolio_projects)
+    raw_projects = profile.get("projects")
+    if isinstance(raw_projects, list) and raw_projects:
+        all_projects = []
+        for idx, p in enumerate(raw_projects, 1):
+            if not isinstance(p, dict) or not p.get("title"):
+                continue
+            bullets = p.get("bullets") or []
+            if isinstance(bullets, str):
+                bullets = [b.strip() for b in bullets.splitlines() if b.strip()]
+            all_projects.append({
+                "key": p.get("key") or f"proj_{idx}",
+                "title": p.get("title", ""),
+                "tech": p.get("tech", ""),
+                "year": p.get("year", ""),
+                "bullets": bullets,
+            })
+    elif profile_override is None:
+        all_projects = get_portfolio_projects()
+    else:
+        all_projects = []
+
     available_keys = [p["key"] for p in all_projects]
     if selected_projects:
         allowed = [PROJECT_ALIASES.get(k, k) for k in selected_projects]
@@ -604,43 +628,62 @@ def render_cv_tex(
     else:
         valid_keys = available_keys
 
-    order = [PROJECT_ALIASES.get(k, k) for k in data.project_order if PROJECT_ALIASES.get(k, k) in valid_keys]
+    proj_order = data.project_order if data is not None else []
+    order = [PROJECT_ALIASES.get(k, k) for k in proj_order if PROJECT_ALIASES.get(k, k) in valid_keys]
     for k in valid_keys:
         if k not in order:
             order.append(k)
 
-    # Maximal 3 Projekte im CV darstellen, damit das Layout garantiert 1-seitig bleibt
+    # Maximal 3 Projekte im CV darstellen, damit das Layout kompakt bleibt
     order = order[:3]
     projects_tex = "\n\n".join(b for b in (build_project_block(k, all_projects) for k in order) if b)
-    focus_line_tex = escape_latex(data.cv_focus_line) or "Datensysteme, Systemprogrammierung, Relationale Datenbanken, REST-APIs, OOP"
+    focus_line_tex = escape_latex(data.cv_focus_line) if (data is not None and data.cv_focus_line) else ""
 
-    name_tex = escape_latex(profile.get("name", ""))
+    name_tex = escape_latex(profile.get("name") or f"{profile.get('first_name', '')} {profile.get('last_name', '')}".strip())
     degree_tex = escape_latex(profile.get("degree", ""))
     uni_tex = escape_latex(profile.get("university", ""))
-    default_addr = ", ".join(x for x in (profile.get("street", ""), profile.get("zip_city", "")) if x)
+    subtitle_parts = [x for x in (degree_tex, uni_tex) if x]
+    subtitle_joined = r" $\cdot$ ".join(subtitle_parts)
+    subtitle_line = rf"{{\normalsize {subtitle_joined}}}\\[4pt]" if subtitle_joined else ""
+
+    zip_city = profile.get("zip_city") or f"{profile.get('zip', '')} {profile.get('city', '')}".strip()
+    default_addr = ", ".join(x for x in (profile.get("street", ""), zip_city) if x)
     addr_tex = escape_latex(profile.get("address_short") or default_addr)
     phone_tex = escape_latex(profile.get("phone", ""))
-    email_raw = profile.get("email") or profile.get("apply_email", "")
+    email_raw = (profile.get("email") or profile.get("apply_email") or "").strip()
     email_tex = escape_latex(email_raw)
-    portfolio_raw = profile.get("portfolio_url") or profile.get("github_url", "")
-    portfolio_disp_tex = escape_latex(profile.get("portfolio_display", portfolio_raw))
+    portfolio_raw = (profile.get("portfolio_url") or profile.get("linkedin_url") or "").strip()
+    github_raw = (profile.get("github_url") or "").strip()
+    drivers_tex = escape_latex(profile.get("drivers_license", ""))
 
-    education_tex = _build_education_tex(profile)
-    experience_tex = _build_experience_tex(profile)
-    skills_langs_tex = escape_latex(profile.get("skills_languages", "Python, C, Java, SQL"))
-    skills_tools_tex = escape_latex(profile.get("skills_tools", "Linux, Git / GitHub, LaTeX"))
-    spoken_langs_tex = escape_latex(profile.get("languages", "Deutsch, Englisch"))
+    contact_top = r" $\cdot$ ".join(x for x in (addr_tex, phone_tex) if x)
+    contact_links: List[str] = []
+    if email_raw:
+        contact_links.append(rf"E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}")
+    if portfolio_raw:
+        disp = escape_latex(profile.get("portfolio_display") or portfolio_raw)
+        contact_links.append(rf"Profil: \href{{{portfolio_raw}}}{{{disp}}}")
+    if github_raw and (preset.get("show_github") or not portfolio_raw):
+        contact_links.append(rf"GitHub: \href{{{github_raw}}}{{{escape_latex(github_raw)}}}")
+    if drivers_tex:
+        contact_links.append(rf"Mobilität: {drivers_tex}")
+
+    contact_lines = []
+    if contact_top:
+        contact_lines.append(contact_top)
+    if contact_links:
+        contact_lines.append(r" $\cdot$ ".join(contact_links))
+    contact_block = r"\\".join(contact_lines)
+
+    header_body = rf"""    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
+    {subtitle_line}
+    \small
+    {contact_block}"""
 
     if photo_filename:
         header_tex = rf"""% --- HEADER MIT FOTO ---
 \begin{{minipage}}[c]{{0.78\textwidth}}
-    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
-    {{\normalsize {degree_tex} $\cdot$ {uni_tex}}}\\[4pt]
-    \small
-    {addr_tex} $\cdot$
-    {phone_tex}\\
-    E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}} $\cdot$
-    GitHub: \href{{{portfolio_raw}}}{{{portfolio_disp_tex}}}
+{header_body}
 \end{{minipage}}
 \hfill
 \begin{{minipage}}[c]{{0.20\textwidth}}
@@ -653,14 +696,48 @@ def render_cv_tex(
     else:
         header_tex = rf"""% --- HEADER OHNE FOTO ---
 \begin{{minipage}}[c]{{\textwidth}}
-    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
-    {{\normalsize {degree_tex} $\cdot$ {uni_tex}}}\\[4pt]
-    \small
-    {addr_tex} $\cdot$
-    {phone_tex}\\
-    E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}} $\cdot$
-    GitHub: \href{{{portfolio_raw}}}{{{portfolio_disp_tex}}}
+{header_body}
 \end{{minipage}}"""
+
+    body_sections: List[str] = []
+
+    summary_tex = escape_latex(profile.get("summary", ""))
+    if summary_tex:
+        body_sections.append(rf"\cvsection{{{escape_latex(headings['summary'])}}}" + "\n" + summary_tex)
+
+    experience_tex = _build_experience_tex(profile)
+    if experience_tex:
+        body_sections.append(rf"\cvsection{{{escape_latex(headings['experience'])}}}" + "\n" + experience_tex)
+
+    education_tex = _build_education_tex(profile)
+    if education_tex:
+        body_sections.append(rf"\cvsection{{{escape_latex(headings['education'])}}}" + "\n" + education_tex)
+
+    if projects_tex:
+        body_sections.append(rf"\cvsection{{{escape_latex(headings['projects'])}}}" + "\n" + projects_tex)
+
+    certs_tex = _build_certificates_tex(profile)
+    if certs_tex:
+        body_sections.append(rf"\cvsection{{{escape_latex(headings['certificates'])}}}" + "\n" + certs_tex)
+
+    skill_lines: List[str] = []
+    skills_langs_tex = escape_latex(profile.get("skills_languages", ""))
+    skills_tools_tex = escape_latex(profile.get("skills_tools", ""))
+    spoken_langs_tex = escape_latex(profile.get("languages", ""))
+    if skills_langs_tex:
+        skill_lines.append(rf"\textbf{{{escape_latex(skill_labels['core'])}:}} {skills_langs_tex}")
+    if skills_tools_tex:
+        skill_lines.append(rf"\textbf{{{escape_latex(skill_labels['tools'])}:}} {skills_tools_tex}")
+    if focus_line_tex:
+        skill_lines.append(rf"\textbf{{{escape_latex(skill_labels['focus'])}:}} {focus_line_tex}")
+    if spoken_langs_tex:
+        skill_lines.append(rf"\textbf{{{escape_latex(skill_labels['languages'])}:}} {spoken_langs_tex}")
+    if skill_lines:
+        body_sections.append(
+            rf"\cvsection{{{escape_latex(headings['skills'])}}}" + "\n" + "\\\\\n".join(skill_lines)
+        )
+
+    sections_tex = "\n\n".join(body_sections)
 
     return rf"""\documentclass[10pt,a4paper]{{article}}
 
@@ -711,24 +788,7 @@ def render_cv_tex(
 {header_tex}
 \vspace{{2pt}}
 
-% --- AUSBILDUNG ---
-\cvsection{{Ausbildung}}
-{education_tex}
-
-% --- PRAKTISCHE ERFAHRUNG ---
-\cvsection{{Praktische Erfahrung}}
-{experience_tex}
-
-% --- PROJEKTE & ENTWICKLUNG ---
-\cvsection{{Ausgewählte Software- \& IT-Projekte}}
-{projects_tex}
-
-% --- KENNTNISSE & FÄHIGKEITEN ---
-\cvsection{{Kenntnisse \& Fähigkeiten}}
-\textbf{{Programmiersprachen:}} {skills_langs_tex}\\
-\textbf{{Systeme \& Tools:}} {skills_tools_tex}\\
-\textbf{{Konzepte \& Methoden:}} {focus_line_tex}\\
-\textbf{{Sprachen:}} {spoken_langs_tex}
+{sections_tex}
 
 \end{{document}}
 """

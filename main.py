@@ -908,6 +908,103 @@ def save_profile_settings(payload: dict = Body(...)):
     return {"status": "ok"}
 
 
+_CV_PREVIEW_CACHE: dict = {}
+
+
+@app.get("/api/cv/presets")
+def get_cv_presets():
+    from harness.cv_builder import CV_PRESETS
+    return {"presets": CV_PRESETS}
+
+
+@app.post("/api/cv/import")
+async def import_cv_document(file: UploadFile = File(...)):
+    from harness.cv_builder import import_cv_with_llm
+
+    orig_name = os.path.basename(file.filename or "lebenslauf.pdf")
+    ext = os.path.splitext(orig_name)[1].lower()
+    if ext not in {".pdf", ".docx"}:
+        raise HTTPException(status_code=400, detail="Nur PDF- oder DOCX-Dateien werden unterstützt.")
+
+    data = await file.read()
+    if len(data) == 0 or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Datei ist leer oder größer als 10 MB.")
+
+    current_profile = load_profile() or {}
+    try:
+        imported = import_cv_with_llm(orig_name, data, current_profile=current_profile)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Import fehlgeschlagen: {e}")
+    return {"status": "ok", "imported": imported}
+
+
+@app.post("/api/cv/preview")
+def generate_cv_preview(payload: dict = Body(default=None)):
+    import shutil as _shutil
+    from harness.paths import resolve_safe_user_file
+    from harness.tailor import compile_latex, render_cv_tex
+
+    req_mode = "auto"
+    profile = load_profile() or {}
+    if isinstance(payload, dict):
+        req_mode = str(payload.get("mode", "auto")).lower()
+        if isinstance(payload.get("profile"), dict):
+            profile = {**profile, **payload["profile"]}
+
+    _CV_PREVIEW_CACHE["profile"] = profile
+    photo_abs = resolve_safe_user_file(profile.get("photo_path"), os.getenv("BEWERBUNG_DIR", ""), get_uploads_dir())
+    _CV_PREVIEW_CACHE["photo_abs"] = photo_abs
+
+    if req_mode != "html" and _shutil.which("pdflatex"):
+        preview_dir = os.path.join(get_data_dir(), "preview_cv")
+        os.makedirs(preview_dir, exist_ok=True)
+        photo_for_tex = None
+        if photo_abs and os.path.isfile(photo_abs):
+            photo_dest = os.path.join(preview_dir, os.path.basename(photo_abs))
+            if os.path.abspath(photo_abs) != os.path.abspath(photo_dest):
+                _shutil.copy2(photo_abs, photo_dest)
+            photo_for_tex = os.path.basename(photo_abs)
+        try:
+            tex = render_cv_tex(data=None, photo_filename=photo_for_tex, profile_override=profile)
+            tex_path = os.path.join(preview_dir, "Master_CV_Vorschau.tex")
+            with open(tex_path, "w", encoding="utf-8") as f:
+                f.write(tex)
+            pdf_path = compile_latex(tex_path, preview_dir)
+            _CV_PREVIEW_CACHE["pdf_path"] = pdf_path
+            return {"mode": "pdf", "url": "/api/cv/preview-file"}
+        except Exception:
+            # Fallback auf saubere HTML-A4-Vorschau, falls LaTeX-Kompilierung fehlschlägt
+            pass
+
+    return {"mode": "html", "url": "/cv/preview"}
+
+
+@app.get("/api/cv/preview-file")
+def serve_cv_preview_pdf():
+    pdf_path = _CV_PREVIEW_CACHE.get("pdf_path") or os.path.join(get_data_dir(), "preview_cv", "Master_CV_Vorschau.pdf")
+    if not pdf_path or not os.path.isfile(pdf_path):
+        raise HTTPException(status_code=404, detail="Keine Master-CV-Vorschau vorhanden.")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="Master_CV_Vorschau.pdf"'},
+    )
+
+
+@app.get("/cv/preview", response_class=HTMLResponse)
+def serve_cv_preview_html():
+    from harness.cv_builder import render_master_cv_html
+    from harness.paths import resolve_safe_user_file
+
+    profile = _CV_PREVIEW_CACHE.get("profile") or load_profile() or {}
+    photo_abs = _CV_PREVIEW_CACHE.get("photo_abs") or resolve_safe_user_file(
+        profile.get("photo_path"), os.getenv("BEWERBUNG_DIR", ""), get_uploads_dir()
+    )
+    return HTMLResponse(render_master_cv_html(profile, photo_abs_path=photo_abs))
+
+
 @app.post("/api/settings/upload/{slot}")
 async def upload_profile_document(slot: str, file: UploadFile = File(...)):
     import json, re as _re

@@ -55,17 +55,22 @@ Der Job-Scout und das KI-Anschreiben nutzen Google Gemini. Das kostenlose Kontin
 
 ---
 
-### Schritt 3: Profil ausfüllen & Lebenslauf hochladen *(automatische Skill-Erkennung)*
+### Schritt 3: Profil & branchenübergreifenden Master-CV einrichten *(1-Klick-Import & Vorschau)*
 
-Wechsle in den Tab **„👤 Profil & Autofill“** (`http://127.0.0.1:8000/settings#profile`):
+Wechsle in den Tab **„Profil & CV“** (`http://127.0.0.1:8000/settings#profile`):
 
-![Einstellungen: Tab Profil, Dokumenten-Modus und Datei-Uploads](docs/screenshots/03_settings_profile_uploads.png)
+![Einstellungen: Tab Profil, Dokumenten-Modus und Master-CV Baukasten](docs/screenshots/03_settings_profile_uploads.png)
 
-1. **Lebenslauf (PDF) hochladen:** Klicke in der Box **„Dokumenten-Modus & Unterlagen-Uploads“** bei **Eigener Lebenslauf (PDF)** auf **⬆ Hochladen**.
-   - Dein eigener Lebenslauf bleibt zu 100 % unverändert (**Hybrid-Modus**).
-   - **Automatische branchenübergreifende Skill-Erkennung:** Sobald dein API-Key eingetragen ist, liest der Tracker beim Hochladen (oder per Klick auf **„✨ Skills aus Lebenslauf & Zielrollen erkennen“**) automatisch alle für **deine Branche** relevanten Fachkenntnisse aus deinem Lebenslauf und deinen Wunschrollen aus (egal ob Buchhaltung, Verwaltung, Marketing, Pädagogik, Gesundheit oder IT) — und lernt nach jedem Job-Scout-Durchlauf fehlende Fach-Skills aus neuen Stellen automatisch dazu!
-2. Optional kannst du direkt darunter auch dein **Zeugnis (PDF)** hochladen.
-3. Trage deine Stammdaten ein und klicke unten rechts auf **„Profil speichern“**.
+Du hast zwei komfortable Wege, deinen Lebenslauf einzurichten:
+
+1. **Weg A — Eigenen Lebenslauf (PDF) unverändert nutzen (Hybrid-Modus):**
+   - Klicke in der Box **„Dokumenten-Modus & Unterlagen-Uploads“** bei **Eigener Lebenslauf (PDF)** auf **Hochladen**. Dein PDF bleibt unverändert; CAAT erzeugt pro Stelle nur das passende Anschreiben.
+   - **Automatische branchenübergreifende Skill-Erkennung:** Per Klick auf **„Skills erkennen“** liest CAAT automatisch alle für deine Branche relevanten Fachkenntnisse aus deinem Lebenslauf und deinen Wunschrollen aus und lernt nach jedem Job-Scout-Durchlauf fehlende Fach-Skills dazu.
+2. **Weg B — Master-CV Baukasten (branchenübergreifend + 1-Klick-Import):**
+   - **Branchen-Vorlage (Preset) wählen:** *Allgemein / Büro & Verwaltung*, *Pflege, Gesundheit & Soziales*, *Handwerk, Technik & Logistik*, *IT, Software & Engineering* oder *Kreativ, Medien & Marketing*. Überschriften, Beispieltexte und optionale Felder (z. B. Führerschein vs. GitHub) passen sich automatisch an; leere Blöcke werden im fertigen Lebenslauf komplett ausgeblendet.
+   - **1-Klick-Import (PDF oder DOCX):** Klicke im Master-CV Baukasten auf **„Lebenslauf importieren“**. Deine Datei wird lokal ausgelesen, vor dem KI-Import per **PiiVault pseudonymisiert** und direkt in übersichtliche Stationen-Karten (*Berufserfahrung*, *Aus- & Weiterbildung*, *Projekte/Engagement*, *Zertifikate*) übertragen. Bestehende Kontaktdaten bleiben unberührt; du prüfst alles vor dem Speichern.
+   - **Sofortige Vorschau & PDF-Export:** Klicke auf **„Master-CV Vorschau / PDF“** — ist `pdflatex` installiert, wird direkt das fertige LaTeX-PDF geöffnet; auf Rechnern ohne LaTeX (z. B. Windows-Tester) öffnet sich eine druckoptimierte **A4-HTML-Vorschau** mit **„Als PDF drucken / speichern“**.
+3. Optional kannst du auch dein **Zeugnis (PDF)** oder ein **Bewerbungsfoto (JPG/PNG)** hochladen. Danach unten rechts auf **„Profil & CV speichern“** klicken.
 
 #### Formatierungs-Hilfe für die Profil-Felder
 
