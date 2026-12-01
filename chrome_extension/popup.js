@@ -192,13 +192,13 @@ function updateMatchBadge(mode) {
   badge.classList.remove("auto", "active", "manual");
   if (mode === "auto") {
     badge.classList.add("auto");
-    badge.textContent = "🎯 Auto-erkannt";
+    badge.textContent = "Auto-erkannt";
   } else if (mode === "active") {
     badge.classList.add("active");
-    badge.textContent = "📌 Zuletzt aktiv";
+    badge.textContent = "Zuletzt aktiv";
   } else if (mode === "manual") {
     badge.classList.add("manual");
-    badge.textContent = "✋ Manuell";
+    badge.textContent = "Manuell";
   } else {
     badge.textContent = mode || "Offline";
   }
@@ -216,12 +216,12 @@ function updatePdfBadge(kit) {
     badge.style.background = "rgba(52, 211, 153, 0.14)";
     badge.style.borderColor = "#34d399";
     badge.style.color = "#34d399";
-    badge.textContent = `✅ Tailored PDFs bereit (${kit.cv_filename})`;
+    badge.textContent = `Tailored PDFs bereit (${kit.cv_filename})`;
   } else {
     badge.style.background = "#1b2434";
     badge.style.borderColor = "rgba(255,255,255,0.1)";
     badge.style.color = "#94a3b8";
-    badge.textContent = "📄 Standard Master-PDFs aktiv";
+    badge.textContent = "Standard Master-PDFs aktiv";
   }
 }
 
@@ -1215,7 +1215,7 @@ async function refreshMailtoButton(tabId, kit) {
   }
   if (detectedMailtoTarget) {
     btn.style.display = "block";
-    btn.innerHTML = `📧 Mail an ${detectedMailtoTarget.email} <kbd class="kbd">E</kbd>`;
+    btn.innerHTML = `Mail an ${detectedMailtoTarget.email} <kbd class="kbd">E</kbd>`;
   } else {
     btn.style.display = "none";
   }
@@ -1390,7 +1390,7 @@ if (
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
       statusEl.style.color = "#34d399";
-      statusEl.textContent = `✅ ${activeKit.company} auf „${data.new_status}“ gesetzt!`;
+      statusEl.textContent = `${activeKit.company} auf „${data.new_status}“ gesetzt!`;
       btn.textContent = "✓ Als „Beworben“ markiert";
       if (appSelectEl) {
         const opt = Array.from(appSelectEl.options).find((o) => o.value === String(activeKit.app_id));
@@ -1407,7 +1407,7 @@ if (
     } catch (err) {
       statusEl.style.color = "#f87171";
       statusEl.textContent = `Fehler: ${err.message}`;
-      btn.textContent = "✅ Als „Beworben“ markieren";
+      btn.textContent = "Als „Beworben“ markieren";
     } finally {
       btn.disabled = false;
     }
@@ -1447,7 +1447,7 @@ if (
         statusEl.textContent = `Fehler: ${err.message}`;
       } finally {
         mailtoBtn.disabled = false;
-        mailtoBtn.innerHTML = `📧 Mail an ${detectedMailtoTarget.email} <kbd class="kbd">E</kbd>`;
+        mailtoBtn.innerHTML = `Mail an ${detectedMailtoTarget.email} <kbd class="kbd">E</kbd>`;
       }
     };
   }
