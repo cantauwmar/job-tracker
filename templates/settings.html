@@ -12,15 +12,17 @@
 
 <div class="app-container" style="max-width:1100px;">
   <header class="caat-header">
-    <a href="/" class="brand-link" aria-label="CAAT Startseite">
-      {{ caat_lockup_svg | safe }}
-      {{ caat_lockup_compact_svg | safe }}
-    </a>
-    <div class="header-controls">
-      <a href="/" class="btn btn-secondary">
-        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-undo"/></svg>
-        Zurück zur Pipeline
+    <div class="header-top">
+      <a href="/" class="brand-link" aria-label="CAAT – Centralized Application Automation &amp; Tracking">
+        {{ caat_lockup_compact_svg | safe }}
+        <span class="brand-subtitle" aria-hidden="true">CENTRALIZED APPLICATION<br>AUTOMATION &amp; TRACKING</span>
       </a>
+      <div class="header-controls">
+        <a href="/" class="btn btn-secondary">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-undo"/></svg>
+          Zurück zur Pipeline
+        </a>
+      </div>
     </div>
   </header>
 

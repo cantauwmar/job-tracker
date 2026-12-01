@@ -96,16 +96,23 @@ a { color: inherit; }
 /* Header & Brand Lockup */
 .caat-header {
   display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 14px;
+}
+
+.header-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding-bottom: 14px;
 }
 
 .brand-link {
   display: inline-flex;
   align-items: center;
+  gap: 16px;
   text-decoration: none;
   color: var(--ink);
   border-radius: var(--radius-sm);
@@ -115,20 +122,58 @@ a { color: inherit; }
   display: block;
   width: auto;
   color: var(--ink);
+  flex-shrink: 0;
 }
-.caat-logo-full { height: 40px; }
-.caat-logo-compact { display: none; height: 28px; }
+.caat-logo-full { height: 48px; }
+.caat-logo-compact { display: block; height: 54px; }
+
+.brand-subtitle {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding-left: 16px;
+  border-left: 1.5px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.header-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.header-tool-btn {
+  flex: 1 1 160px;
+  padding: 9px 16px;
+  justify-content: center;
+  white-space: nowrap;
+}
 
 @media (max-width: 640px) {
   body { padding: 14px 12px 48px; }
-  .caat-logo-full { display: none; }
-  .caat-logo-compact { display: block; }
+  .caat-logo-compact { height: 38px; }
+  .brand-link { gap: 10px; }
+  .brand-subtitle {
+    font-size: 0.66rem;
+    padding-left: 10px;
+    letter-spacing: 0.05em;
+  }
+  .header-tool-btn {
+    flex: 1 1 calc(50% - 6px);
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
 }
 
 .header-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -211,12 +256,15 @@ a { color: inherit; }
   padding: 0;
 }
 
+.btn.is-active,
 .icon-btn.is-active {
   background: var(--accent);
   border-color: var(--ink);
+  color: var(--ink);
   --icon-cutout: var(--accent);
 }
 
+.btn.needs-setup,
 .icon-btn.needs-setup {
   border-color: var(--accent);
   background: rgb(242 169 0 / 0.16);

@@ -13,53 +13,51 @@
 <div class="app-container">
   <!-- 1. CAAT HEADER -->
   <header class="caat-header">
-    <a href="/" class="brand-link" aria-label="CAAT Startseite">
-      {{ caat_lockup_svg | safe }}
-      {{ caat_lockup_compact_svg | safe }}
-    </a>
-
-    <div class="header-controls">
-      <button type="button" class="icon-btn" id="btnFocusSearch" onclick="focusSearch()" aria-label="Suche fokussieren (Taste /)" title="Suche (/)">
-        <svg class="caat-icon" aria-hidden="true"><use href="#caat-search"/></svg>
-      </button>
-
-      <button type="button" class="icon-btn" id="btnToggleFilters" onclick="toggleFilterDrawer()" aria-expanded="false" aria-controls="filterDrawer" aria-label="Filter ein- oder ausblenden" title="Filter">
-        <svg class="caat-icon" aria-hidden="true"><use href="#caat-filter"/></svg>
-      </button>
-
-      <div class="dropdown-wrap" id="syncDropdown">
-        <button type="button" class="icon-btn" id="btnSyncMenu" onclick="toggleDropdown('syncDropdown', this)" aria-haspopup="menu" aria-expanded="false" aria-label="Sync und Werkzeuge öffnen" title="Sync &amp; Aktionen">
-          <svg class="caat-icon" aria-hidden="true"><use href="#caat-refresh"/></svg>
-        </button>
-        <div class="dropdown-menu align-right" role="menu" aria-label="Sync und Werkzeuge">
-          <button type="button" class="dropdown-item" role="menuitem" id="btnRunScout" onclick="closeAllDropdowns(); startLiveScout()">
-            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-search"/></svg>
-            Job-Scout starten
-          </button>
-          <button type="button" class="dropdown-item" role="menuitem" id="btnMailSync" onclick="closeAllDropdowns(); runMailSync()">
-            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-mail"/></svg>
-            Mail-Sync ausführen
-          </button>
-          <button type="button" class="dropdown-item" role="menuitem" id="btnCheckLinks" onclick="closeAllDropdowns(); runDeadLinkCheck()">
-            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-refresh"/></svg>
-            Tote Links prüfen
-          </button>
-          <button type="button" class="dropdown-item" role="menuitem" id="btnSkillRank" onclick="closeAllDropdowns(); toggleSkillRanking()">
-            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-chart"/></svg>
-            Skill-Ranking anzeigen
-          </button>
-        </div>
-      </div>
-
-      <a href="/settings" class="icon-btn {% if not profile_configured or not gemini_configured %}needs-setup{% endif %}" aria-label="Einstellungen öffnen" title="Einstellungen">
-        <svg class="caat-icon" aria-hidden="true"><use href="#caat-settings"/></svg>
+    <div class="header-top">
+      <a href="/" class="brand-link" aria-label="CAAT – Centralized Application Automation &amp; Tracking">
+        {{ caat_lockup_compact_svg | safe }}
+        <span class="brand-subtitle" aria-hidden="true">CENTRALIZED APPLICATION<br>AUTOMATION &amp; TRACKING</span>
       </a>
 
-      <button type="button" class="btn btn-primary" onclick="openModal('addModal', this)">
-        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
-        Neue Bewerbung
-      </button>
+      <div class="header-controls">
+        <a href="/settings" class="btn btn-secondary {% if not profile_configured or not gemini_configured %}needs-setup{% endif %}">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-settings"/></svg>
+          Einstellungen
+        </a>
+
+        <button type="button" class="btn btn-primary" onclick="openModal('addModal', this)">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
+          Neue Bewerbung
+        </button>
+      </div>
     </div>
+
+    <nav class="header-toolbar" aria-label="Werkzeuge und Aktionen">
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnRunScout" onclick="startLiveScout()">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-search"/></svg>
+        Job-Scout starten
+      </button>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnMailSync" onclick="runMailSync()">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-mail"/></svg>
+        Mail-Sync
+      </button>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnCheckLinks" onclick="runDeadLinkCheck()">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-refresh"/></svg>
+        Tote Links prüfen
+      </button>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnSkillRank" onclick="toggleSkillRanking()" aria-expanded="false" aria-controls="skillRankingPanel">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-chart"/></svg>
+        Skill-Ranking
+      </button>
+
+      <button type="button" class="btn btn-secondary header-tool-btn" id="btnToggleFilters" onclick="toggleFilterDrawer()" aria-expanded="false" aria-controls="filterDrawer">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-filter"/></svg>
+        Filter
+      </button>
+    </nav>
   </header>
 
   <hr class="dot-divider">
@@ -1143,7 +1141,14 @@
 
   function toggleSkillRanking() {
     const panel = document.getElementById('skillRankingPanel');
-    if (panel) panel.classList.toggle('open');
+    const btn = document.getElementById('btnSkillRank');
+    if (panel) {
+      const isOpen = panel.classList.toggle('open');
+      if (btn) {
+        btn.classList.toggle('is-active', isOpen);
+        btn.setAttribute('aria-expanded', String(isOpen));
+      }
+    }
   }
 
   function markAsApplied() {
