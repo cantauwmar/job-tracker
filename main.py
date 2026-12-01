@@ -85,7 +85,7 @@ templates.env.globals["caat_lockup_svg"] = _load_inline_brand_svg(
     "caat-logo caat-logo-full",
 )
 templates.env.globals["caat_lockup_compact_svg"] = _load_inline_brand_svg(
-    "caat_lockup_pixel_compact.svg",
+    "caat_lockup_fine.svg",
     "CAAT – centralized application automation & tracking",
     "caat-logo caat-logo-compact",
 )

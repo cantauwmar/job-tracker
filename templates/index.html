@@ -6,6 +6,7 @@
   <title>CAAT — Centralized Application Automation &amp; Tracking</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/caat_cat_pixel.svg">
   <link rel="stylesheet" href="/static/caat.css">
+  <script>(function(){try{if(localStorage.getItem('caat_theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}})();</script>
 </head>
 <body>
 {% include "_caat_icons.html" %}
@@ -20,6 +21,11 @@
       </a>
 
       <div class="header-controls">
+        <button type="button" class="btn btn-secondary" id="btnThemeToggle" onclick="toggleTheme()" aria-pressed="false" aria-label="Farbschema umschalten">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use id="themeToggleIconUse" href="#caat-moon"/></svg>
+          <span id="themeToggleLabel">Dark Mode</span>
+        </button>
+
         <a href="/settings" class="btn btn-secondary {% if not profile_configured or not gemini_configured %}needs-setup{% endif %}">
           <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-settings"/></svg>
           Einstellungen
@@ -1156,6 +1162,29 @@
       .then(r => r.json())
       .then(data => { if (data.status === 'ok') window.location.reload(); });
   }
+
+  function syncThemeToggleUI() {
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const btn = document.getElementById('btnThemeToggle');
+    const iconUse = document.getElementById('themeToggleIconUse');
+    const label = document.getElementById('themeToggleLabel');
+    if (btn) btn.setAttribute('aria-pressed', String(isDark));
+    if (iconUse) iconUse.setAttribute('href', isDark ? '#caat-sun' : '#caat-moon');
+    if (label) label.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+  }
+
+  function toggleTheme() {
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    if (isDark) {
+      delete document.documentElement.dataset.theme;
+      try { localStorage.setItem('caat_theme', 'light'); } catch (e) {}
+    } else {
+      document.documentElement.dataset.theme = 'dark';
+      try { localStorage.setItem('caat_theme', 'dark'); } catch (e) {}
+    }
+    syncThemeToggleUI();
+  }
+  syncThemeToggleUI();
 
   function dismissOnboarding() {
     localStorage.setItem('jt_onboarding_dismissed', '1');

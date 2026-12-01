@@ -4,22 +4,32 @@
   --paper-raised: #FFFDF7;
   --paper-tint: #F2EBDC;
   --ink: #1B1A19;
+  --ink-on-accent: #1B1A19;
   --ink-muted: rgb(27 26 25 / 0.65);
   --line: rgb(27 26 25 / 0.14);
   --line-strong: rgb(27 26 25 / 0.28);
   --shadow-hard: 2px 2px 0 rgb(27 26 25 / 0.14);
   --shadow-lift: 4px 4px 0 rgb(27 26 25 / 0.18);
+  --shadow-active: 1px 1px 0 rgb(27 26 25 / 0.16);
+  --halftone-dot-a: rgb(27 26 25 / 0.11);
+  --halftone-dot-b: rgb(27 26 25 / 0.06);
+  --modal-backdrop: rgb(27 26 25 / 0.22);
+  --needs-setup-cutout: #FAF1D8;
 
   /* Akzent & Status (Palette "Riso kräftig") */
   --accent: #F2A900;
   --accent-hover: #DFA000;
   --status-applied: #2F9E6B;
   --status-applied-badge: #21754E;
+  --status-applied-text: #21754E;
   --status-rejected: #E0453A;
   --status-rejected-badge: #B8322A;
+  --status-rejected-text: #B8322A;
   --status-invite: #6E3FD8;
+  --status-invite-badge: #6E3FD8;
   --status-followup: #6E3FD8;
   --status-draft-bg: #EFE8D6;
+  --row-applied-bg: #F4F9F3;
 
   /* Form & Raster */
   --radius-sm: 6px;
@@ -42,15 +52,50 @@
   --icon-cutout: var(--paper);
 }
 
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* Optionaler CAAT Dark Mode (Warm Charcoal & Riso-Tinte, WCAG AA >= 4.5:1) */
+[data-theme="dark"] {
+  --paper: #191817;
+  --paper-raised: #23211F;
+  --paper-tint: #2C2926;
+  --ink: #F3EDE0;
+  --ink-on-accent: #1B1A19;
+  --ink-muted: rgb(243 237 224 / 0.72);
+  --line: rgb(243 237 224 / 0.14);
+  --line-strong: rgb(243 237 224 / 0.28);
+  --shadow-hard: 2px 2px 0 rgb(0 0 0 / 0.55);
+  --shadow-lift: 4px 4px 0 rgb(0 0 0 / 0.70);
+  --shadow-active: 1px 1px 0 rgb(0 0 0 / 0.55);
+  --halftone-dot-a: rgb(243 237 224 / 0.13);
+  --halftone-dot-b: rgb(243 237 224 / 0.07);
+  --modal-backdrop: rgb(0 0 0 / 0.58);
+  --needs-setup-cutout: #3B3018;
+
+  --accent: #F2A900;
+  --accent-hover: #FFC024;
+  --status-applied: #34B87A;
+  --status-applied-badge: #1F6E4A;
+  --status-applied-text: #57D69A;
+  --status-rejected: #F05A50;
+  --status-rejected-badge: #B52F27;
+  --status-rejected-text: #FF847A;
+  --status-invite: #A584FF;
+  --status-invite-badge: #6034C4;
+  --status-followup: #6034C4;
+  --status-draft-bg: #2E2C28;
+  --row-applied-bg: #1C2B23;
+  --icon-cutout: var(--paper);
+  color-scheme: dark;
 }
 
 ::selection {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--ink-on-accent);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
 html {
@@ -192,8 +237,8 @@ a { color: inherit; }
   width: 100%;
   margin-bottom: 20px;
   background-image:
-    radial-gradient(circle, rgb(27 26 25 / 0.11) 1px, transparent 1.1px),
-    radial-gradient(circle, rgb(27 26 25 / 0.06) 0.8px, transparent 0.9px);
+    radial-gradient(circle, var(--halftone-dot-a) 1px, transparent 1.1px),
+    radial-gradient(circle, var(--halftone-dot-b) 0.8px, transparent 0.9px);
   background-size: 10px 10px, 10px 10px;
   background-position: 0 2px, 5px 8px;
   background-repeat: repeat-x;
@@ -234,7 +279,7 @@ a { color: inherit; }
 .btn-primary {
   background: var(--accent);
   border-color: var(--ink);
-  color: var(--ink);
+  color: var(--ink-on-accent);
   --icon-cutout: var(--accent);
   padding-left: 12px;
 }
@@ -260,7 +305,7 @@ a { color: inherit; }
 .icon-btn.is-active {
   background: var(--accent);
   border-color: var(--ink);
-  color: var(--ink);
+  color: var(--ink-on-accent);
   --icon-cutout: var(--accent);
 }
 
@@ -268,7 +313,7 @@ a { color: inherit; }
 .icon-btn.needs-setup {
   border-color: var(--accent);
   background: rgb(242 169 0 / 0.16);
-  --icon-cutout: #FAF1D8;
+  --icon-cutout: var(--needs-setup-cutout);
 }
 
 @media (hover: hover) {
@@ -353,7 +398,7 @@ a { color: inherit; }
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
-.kpi-val.accent-applied { color: var(--status-applied-badge); }
+.kpi-val.accent-applied { color: var(--status-applied-text); }
 .kpi-val.accent-invite { color: var(--status-invite); }
 
 /* Onboarding Checklist */
@@ -492,7 +537,7 @@ a { color: inherit; }
   color: #FFFFFF;
 }
 .status-badge.st-invite {
-  background: var(--status-invite);
+  background: var(--status-invite-badge);
   color: #FFFFFF;
 }
 .status-badge.st-followup {
@@ -721,7 +766,7 @@ tr.job-row td:last-child {
 }
 
 tr.job-row.is-applied-plus td {
-  background: #F4F9F3;
+  background: var(--row-applied-bg);
 }
 tr.job-row.is-agency {
   opacity: 0.78;
@@ -804,9 +849,9 @@ tr.job-row.is-deleting {
   letter-spacing: 0.03em;
   padding: 2px 6px;
   border-radius: var(--radius-sm);
-  background: rgb(224 69 58 / 0.12);
-  color: var(--status-rejected-badge);
-  border: 1px solid rgb(224 69 58 / 0.35);
+  background: rgb(224 69 58 / 0.14);
+  color: var(--status-rejected-text);
+  border: 1px solid rgb(224 69 58 / 0.40);
 }
 
 .badges-wrap {
@@ -826,9 +871,9 @@ tr.job-row.is-deleting {
   color: var(--ink);
 }
 .badge-skill.matched {
-  background: rgb(47 158 107 / 0.14);
-  border-color: rgb(47 158 107 / 0.45);
-  color: var(--status-applied-badge);
+  background: rgb(47 158 107 / 0.15);
+  border-color: rgb(47 158 107 / 0.48);
+  color: var(--status-applied-text);
   font-weight: 600;
 }
 .badge-skill.extra {
@@ -983,6 +1028,7 @@ tr.job-row.is-deleting {
 .btn-action.btn-tailor {
   background: var(--accent);
   border-color: var(--ink);
+  color: var(--ink-on-accent);
   --icon-cutout: var(--accent);
 }
 
@@ -993,8 +1039,8 @@ tr.job-row.is-deleting {
     border-color: var(--ink);
   }
   .btn-action.btn-delete:hover {
-    color: var(--status-rejected-badge);
-    border-color: var(--status-rejected-badge);
+    color: var(--status-rejected-text);
+    border-color: var(--status-rejected-text);
   }
 }
 .btn-action:active { transform: scale(0.96); }
@@ -1071,7 +1117,7 @@ tr.job-row.is-deleting {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(27 26 25 / 0.2);
+  background: var(--modal-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1230,8 +1276,8 @@ tr.job-row.is-deleting {
 }
 .diag-pill.ok {
   border-color: var(--status-applied);
-  background: rgb(47 158 107 / 0.12);
-  color: var(--status-applied-badge);
+  background: rgb(47 158 107 / 0.14);
+  color: var(--status-applied-text);
 }
 .diag-pill.warn {
   border-color: var(--accent);
@@ -1257,7 +1303,7 @@ tr.job-row.is-deleting {
 .tab-btn.active {
   background: var(--accent);
   border-color: var(--ink);
-  color: var(--ink);
+  color: var(--ink-on-accent);
   box-shadow: var(--shadow-hard);
   --icon-cutout: var(--accent);
 }
