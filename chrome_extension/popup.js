@@ -1,4 +1,22 @@
 const API_BASE = "http://127.0.0.1:8000";
+
+function applyExtTheme(theme) {
+  if (theme === "dark") {
+    document.documentElement.dataset.theme = "dark";
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  try { localStorage.setItem("caat_theme", theme); } catch (e) {}
+}
+
+try {
+  if (localStorage.getItem("caat_theme") === "dark") applyExtTheme("dark");
+} catch (e) {}
+
+fetch(`${API_BASE}/api/theme`)
+  .then(r => (r.ok ? r.json() : null))
+  .then(d => { if (d && d.theme) applyExtTheme(d.theme); })
+  .catch(() => {});
 let activeKit = null;
 let applicationsList = [];
 let pollTimer = null;

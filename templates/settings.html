@@ -329,13 +329,14 @@
 
   function toggleTheme() {
     const isDark = document.documentElement.dataset.theme === 'dark';
+    const next = isDark ? 'light' : 'dark';
     if (isDark) {
       delete document.documentElement.dataset.theme;
-      try { localStorage.setItem('caat_theme', 'light'); } catch (e) {}
     } else {
       document.documentElement.dataset.theme = 'dark';
-      try { localStorage.setItem('caat_theme', 'dark'); } catch (e) {}
     }
+    try { localStorage.setItem('caat_theme', next); } catch (e) {}
+    fetch('/api/theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: next }) }).catch(() => {});
     syncThemeToggleUI();
   }
   syncThemeToggleUI();

@@ -429,6 +429,28 @@ def get_transcript_pdf():
     return FileResponse(abs_full, media_type="application/pdf", filename=os.path.basename(abs_full))
 
 
+@app.get("/api/theme")
+def get_theme():
+    theme_path = os.path.join(get_data_dir(), "theme.txt")
+    if os.path.isfile(theme_path):
+        val = open(theme_path, "r", encoding="utf-8").read().strip()
+        if val in ("light", "dark"):
+            return {"theme": val}
+    return {"theme": "light"}
+
+
+@app.post("/api/theme")
+async def set_theme(request: Request):
+    data = await request.json()
+    val = str(data.get("theme", "light")).strip().lower()
+    if val not in ("light", "dark"):
+        val = "light"
+    theme_path = os.path.join(get_data_dir(), "theme.txt")
+    with open(theme_path, "w", encoding="utf-8") as f:
+        f.write(val)
+    return {"theme": val}
+
+
 @app.get("/api/apply-kit/active")
 def get_active_apply_kit(session: Session = Depends(db.get_db)):
     active_id = get_active_apply_id()
