@@ -172,7 +172,7 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
     forbidden = settings.get("forbidden_fields", "Germanistik, Jura, Medizin, Pflege, Call Center, Telesales, Rezeption, reines Text-Lektorat")
     location = settings.get("location", "Berlin oder Remote")
 
-    semester_info = (prof.get("semester") or "").strip()
+    semester_info = (profile.get("semester") or "").strip()
     allow_dual = any(k in target_roles.lower() for k in ("dual", "ausbildung"))
     dual_rule = ""
     if semester_info and not allow_dual:
