@@ -30,6 +30,14 @@ if [ ! -f ".env" ] && [ -f ".env.example" ]; then
 fi
 
 mkdir -p output uploads
+
+# Desktop-Starter anlegen (Ordner bleibt am Entpack-Ort, damit chrome_extension leicht auffindbar bleibt)
+DESKTOP_LINK="$HOME/Desktop/CAAT Job-Tracker.command"
+if [ -d "$HOME/Desktop" ] && [ ! -e "$DESKTOP_LINK" ]; then
+  APP_DIR="$(pwd)"
+  printf '#!/usr/bin/env bash\ncd "%s" && exec ./"Job-Tracker starten.command"\n' "$APP_DIR" > "$DESKTOP_LINK"
+  chmod +x "$DESKTOP_LINK" || true
+fi
 (sleep 2 && open "http://127.0.0.1:8000") >/dev/null 2>&1 &
 
 echo ""

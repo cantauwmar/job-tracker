@@ -91,6 +91,24 @@ if (-not (Test-Path ".env") -and (Test-Path ".env.example")) {
 
 New-Item -ItemType Directory -Force -Path "output", "uploads" | Out-Null
 
+# Desktop-Verknuepfung anlegen (Ordner bleibt am Entpack-Ort, damit chrome_extension leicht auffindbar bleibt)
+try {
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $lnkPath = Join-Path $desktop "CAAT Job-Tracker.lnk"
+    $batPath = Join-Path $PSScriptRoot "Job-Tracker starten.bat"
+    $icoPath = Join-Path $PSScriptRoot "static\brand\caat_app_icon.ico"
+    if ($desktop -and (Test-Path $batPath) -and -not (Test-Path $lnkPath)) {
+        $ws = New-Object -ComObject WScript.Shell
+        $sc = $ws.CreateShortcut($lnkPath)
+        $sc.TargetPath = $batPath
+        $sc.WorkingDirectory = $PSScriptRoot
+        $sc.Description = "CAAT Job-Tracker starten"
+        if (Test-Path $icoPath) { $sc.IconLocation = $icoPath }
+        $sc.Save()
+        Write-Host "Desktop-Verknuepfung 'CAAT Job-Tracker' erstellt." -ForegroundColor Gray
+    }
+} catch {}
+
 Start-Job -ScriptBlock {
     Start-Sleep -Seconds 2
     Start-Process "http://127.0.0.1:8000"

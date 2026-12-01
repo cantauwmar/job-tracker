@@ -32,7 +32,7 @@ Musterstr. 1                    [ADRESSE]                     [KANDIDAT_NAME]   
    - **Linux:** `./start.sh` ausführen
 
 > **Was passiert dabei automatisch?**
-> Beim allerersten Start richtet der Starter alles selbstständig ein — unter Windows wird bei Bedarf automatisch ein **portables Python 3.12** lokal in den Ordner entpackt (**funktioniert auch auf Firmen-PCs komplett ohne Admin-Rechte und ohne Windows-Installer!**). Danach **öffnet sich dein Browser von selbst** unter `http://127.0.0.1:8000`.
+> Beim allerersten Start richtet der Starter alles selbstständig ein — unter Windows wird bei Bedarf automatisch ein **portables Python 3.12** lokal in den Ordner entpackt (**funktioniert auch auf Firmen-PCs komplett ohne Admin-Rechte und ohne Windows-Installer!**). Gleichzeitig wird eine **Desktop-Verknüpfung „CAAT Job-Tracker“** (mit dem Katzen-Icon) angelegt, während dein entpackter Ordner (inkl. `chrome_extension/`) genau dort bleibt, wo du ihn entpackt hast. Danach **öffnet sich dein Browser von selbst** unter `http://127.0.0.1:8000`.
 > *Wichtig:* Lass das kleine schwarze Startfenster einfach im Hintergrund offen, solange du den Job-Tracker nutzt.
 
 Beim ersten Start siehst du die **Schnellstart-Checkliste**:
