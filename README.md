@@ -8,11 +8,10 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin 
 > - Alle Daten (Lebenslauf, Profil, Bewerbungen, API-Key) bleiben **ausschließlich lokal auf deinem Computer**.
 > - **Automatische lokale Pseudonymisierung vor jedem KI-Aufruf:** Namen, E-Mail-Adressen, Telefonnummern, Wohnadressen, Geburtsdaten, Profil-Links und IBANs werden vor der Übertragung an die Gemini-API lokal durch Platzhalter (`[KANDIDAT_NAME]`, `[EMAIL]`, `[TELEFON]`, …) ersetzt und erst nach der Antwort lokal auf deinem Rechner wieder eingesetzt.
 
-```mermaid
-flowchart LR
-  A["Klardaten<br/>Max Mustermann, Musterstr. 1"] -->|"Lokal vor LLM-Call"| B["Pseudonyme<br/>[KANDIDAT_NAME], [ADRESSE]"]
-  B -->|"Gemini-API"| C["Entwurf mit<br/>[KANDIDAT_NAME]"]
-  C -->|"Lokaler Rück-Swap"| D["Fertiges Dokument<br/>Max Mustermann, Musterstr. 1"]
+```text
+[Klardaten]                   [Pseudonyme]                   [Gemini-API]                  [Ergebnis lokal]
+Max Mustermann   ──(lokal)──▶ [KANDIDAT_NAME]  ──(Upload)──▶ Entwurf mit     ──(Rück-Swap)─▶ Fertiges Dokument
+Musterstr. 1                  [ADRESSE]                      [KANDIDAT_NAME]                 für Max Mustermann
 ```
 > - **Lebenslauf-PDFs werden niemals als Datei hochgeladen:** Der Text wird lokal extrahiert und vor der Skill-Erkennung pseudonymisiert — kein Foto und kein Original-PDF verlässt den PC.
 > - *Hinweis für Job-Coaches & Bildungsträger:* Nutze für Klientendaten die vorbereitete **[Muster-Einwilligungserklärung & Nutzungshinweise](docs/EINWILLIGUNG_COACHING.md)**, stelle in Google AI Studio auf den **Pay-as-you-go-Tarif** um (schließt Modell-Training auf API-Daten vertraglich aus) und trage niemals Gesundheits- oder Sozialdaten (Art. 9 DSGVO) ein.

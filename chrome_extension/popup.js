@@ -13,7 +13,7 @@ try {
   if (localStorage.getItem("caat_theme") === "dark") applyExtTheme("dark");
 } catch (e) {}
 
-fetch(`${API_BASE}/api/theme`)
+fetch(`${API_BASE}/api/theme`, { cache: "no-store" })
   .then(r => (r.ok ? r.json() : null))
   .then(d => { if (d && d.theme) applyExtTheme(d.theme); })
   .catch(() => {});

@@ -1169,6 +1169,7 @@
     if (btn) btn.setAttribute('aria-pressed', String(isDark));
     if (iconUse) iconUse.setAttribute('href', isDark ? '#caat-sun' : '#caat-moon');
     if (label) label.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    fetch('/api/theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: isDark ? 'dark' : 'light' }) }).catch(() => {});
   }
 
   function toggleTheme() {
