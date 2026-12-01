@@ -111,7 +111,7 @@ Die wichtigsten deutschlandweiten Portale (StepStone, XING, Arbeitnow, Stellenwe
 
 ## Schritt 5: Chrome Ausfüllhilfe (Extension) laden *(in 30 Sekunden)*
 
-Die Chrome-Extension liegt bereits fertig entpackt im Ordner **`chrome_extension/`** — du musst nichts installieren oder bauen:
+Die Chrome-Extension liegt bereits fertig entpackt im Ordner **`chrome_extension/`**:
 
 1. Öffne in Google Chrome die Adresse **`chrome://extensions`**.
 2. Schalte oben rechts den Schalter **„Entwicklermodus“** ein.
