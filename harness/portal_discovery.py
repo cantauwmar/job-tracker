@@ -67,10 +67,10 @@ class PortalPlanSchema(BaseModel):
 
 def _priority_limits(priority: int) -> tuple[int, int]:
     if priority == 1:
-        return 65, 3
+        return 80, 3
     if priority == 2:
-        return 35, 2
-    return 20, 1
+        return 50, 2
+    return 30, 2
 
 
 def _build_platform_entry(rec: PortalRecommendation, city: str) -> Optional[Dict[str, Any]]:
@@ -189,25 +189,25 @@ def _build_platform_entry(rec: PortalRecommendation, city: str) -> Optional[Dict
 
 
 def build_fallback_platforms(target_roles: str, location: str) -> List[Dict[str, Any]]:
-    """Deterministischer Deutschlandweiter Fallback ohne API-Aufruf."""
+    """Breiter, deutschlandweiter Fallback (5-6 Portale) für hohe Trefferquote."""
     role = _extract_primary_role(target_roles)
     city = _extract_city(location)
     city_slug = _slugify_de(city)
     low_role = (target_roles or "").lower()
-    is_student = any(k in low_role for k in ("werkstudent", "student", "praktik", "nebenjob", "bachelor"))
-    is_remote = "remote" in (location or "").lower()
+    low_loc = (location or "").lower()
+    is_tech = any(k in low_role for k in ("it", "soft", "dev", "data", "informatik", "tech", "web", "ki", "qa"))
 
     recs = [
-        PortalRecommendation(platform_family="stepstone", role_query=role, priority=1, reason="Größtes deutsches Jobportal mit breiter Abdeckung für alle Branchen."),
+        PortalRecommendation(platform_family="stepstone", role_query=role, priority=1, reason="Größtes deutsches Jobportal mit breiter Abdeckung."),
         PortalRecommendation(platform_family="xing", role_query=role, priority=1, reason="Starkes DACH-Netzwerk für Fach-, Büro- und Werkstudierendenstellen."),
-        PortalRecommendation(platform_family="arbeitnow", role_query=role, priority=2, reason="Strukturierte deutsche & Remote-Stellen-API ohne Anti-Bot-Blockade."),
+        PortalRecommendation(platform_family="arbeitnow", role_query=role, priority=1, reason="Strukturierte deutsche & Remote-Stellen-API ohne Anti-Bot-Blockade."),
+        PortalRecommendation(platform_family="stellenwerk", role_query=role, priority=2, reason="Offizielles Hochschul-Jobportal für Einstiegs- und Werkstudierendenstellen."),
+        PortalRecommendation(platform_family="studentjob", role_query=role, priority=2, reason="Breites Portal für Teilzeit-, Werkstudierenden- und Einstiegsjobs."),
     ]
-    if is_student and (not city_slug or city_slug in STELLENWERK_CITIES):
-        recs.append(PortalRecommendation(platform_family="stellenwerk", role_query=role, priority=2, reason="Offizielles Hochschul-Jobportal für studentische Positionen."))
-    if is_student:
-        recs.append(PortalRecommendation(platform_family="studentjob", role_query=role, priority=3, reason="Ergänzendes Portal für Werkstudierenden- und Nebenjobs."))
-    if is_remote:
-        recs.append(PortalRecommendation(platform_family="weworkremotely", role_query=role, priority=3, reason="Passender Remote-Feed für ortsunabhängige Tätigkeiten."))
+    if is_tech or "remote" in low_loc or not city_slug:
+        recs.append(PortalRecommendation(platform_family="weworkremotely", role_query=role, priority=3, reason="Ergänzender Remote-Feed für digitale/ortsunabhängige Rollen."))
+    if city_slug == "berlin":
+        recs.append(PortalRecommendation(platform_family="berlinstartupjobs", role_query=role, priority=3, reason="Lokaler Startup-Feed für Berlin."))
 
     seen_ids = set()
     out: List[Dict[str, Any]] = []
@@ -224,7 +224,7 @@ def discover_portals_with_gemini(
     location: str,
     api_key: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Wählt per Gemini API die Top 5-8 deutschen Jobportale inkl. Priorität & Limits für Position & Standort."""
+    """Wählt per Gemini API die Top 5-7 deutschen Jobportale inkl. Priorität & Limits für hohe Trefferquote."""
     key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
     if not key:
         return build_fallback_platforms(target_roles, location)
@@ -238,21 +238,22 @@ def discover_portals_with_gemini(
 
         client = genai.Client(api_key=key)
         prompt = f"""Du bist ein Experte für den deutschen Arbeitsmarkt und Jobportale.
-Wähle die Top 5 bis 7 besten Jobportale für folgende Suche aus und priorisiere sie (1 = höchste Priorität / 65 Stellen, 2 = mittel / 35 Stellen, 3 = ergänzend / 20 Stellen):
+Wähle mindestens 5 bis 7 passende Jobportale aus, um eine möglichst HOHE Trefferquote beim Job-Scouting zu erzielen!
+Setze die Priorität bewusst breit (1 = höchste Priorität / 80 Stellen, 2 = mittel / 50 Stellen, 3 = ergänzend / 30 Stellen):
 
 - Gesuchte Positionen / Arbeitsfelder: {target_roles or 'Allgemeine Fachkraft'}
 - Standort / Region: {location or 'Deutschlandweit'} (erkannter Stadt-Slug: '{city_slug or 'keiner'}')
 
-Verfügbare Portal-Familien (wähle NUR aus diesen exakten Namen):
-- `stepstone`: Deutschlandweit für alle Branchen (Pflege, Handwerk, Büro, IT, Management, Werkstudenten) — höchste Trefferdichte in DE.
-- `xing`: Deutschlandweit / DACH für Fachkräfte, Büro, Marketing, IT, Werkstudenten.
-- `arbeitnow`: Deutschlandweite API, besonders gut für Office, Marketing, IT, Engineering & Remote.
-- `stellenwerk`: Nur sinnvoll bei studentischen / Hochschul-nahen Rollen in deutschen Unistädten (Berlin, Hamburg, München, Köln, Frankfurt, Bochum, Dresden, Leipzig, Hannover, Stuttgart etc.).
-- `studentjob`: Nur sinnvoll bei studentischen Stellen, Teilzeit oder Nebenjobs.
-- `weworkremotely`: Nur sinnvoll bei Remote-Tech/Digital-Rollen.
-- `berlinstartupjobs`: Nur sinnvoll wenn Standort Berlin ist UND Startup/IT/Marketing gesucht wird.
+Verfügbare Portal-Familien (wähle 5 bis 7 verschiedene aus diesen exakten Namen):
+- `stepstone`: Deutschlandweit für alle Branchen — immer mit Priorität 1 aufnehmen.
+- `xing`: Deutschlandweit / DACH — immer mit Priorität 1 oder 2 aufnehmen.
+- `arbeitnow`: Deutschlandweite Stellen-API (sehr zuverlässig, viele Treffer für Büro, Marketing, IT, Remote) — immer mit Priorität 1 oder 2 aufnehmen.
+- `stellenwerk`: Hochschul-Jobportal für deutsche Städte (Berlin, Hamburg, München, Köln, Frankfurt, Bochum, Dresden, Leipzig etc.) — breit aufnehmen für Einstiegs-/Werkstudierenden-/Fachstellen.
+- `studentjob`: Deutschlandweites Portal für Werkstudierende, Teilzeit & Einstiegsrollen — gern ergänzend aufnehmen.
+- `weworkremotely`: Sinnvoll bei Remote- oder IT/Digital-Rollen.
+- `berlinstartupjobs`: Sinnvoll wenn Standort Berlin/Remote oder Startup/IT/Marketing gesucht wird.
 
-Gib für jedes gewählte Portal einen kurzen, treffenden deutschen `role_query` an (ohne Sonderzeichen, z.B. "Pflegefachkraft" oder "Sachbearbeiter Buchhaltung" oder "Werkstudent Marketing")."""
+Gib pro Portal einen breiten, treffenden deutschen `role_query` an (z.B. "Werkstudent Informatik" oder "Pflegefachkraft" oder "Sachbearbeiter"), damit möglichst viele relevante Treffer gefunden werden."""
 
         response = client.models.generate_content(
             model="gemini-2.5-flash",
@@ -260,7 +261,7 @@ Gib für jedes gewählte Portal einen kurzen, treffenden deutschen `role_query` 
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_schema=PortalPlanSchema,
-                temperature=0.1,
+                temperature=0.15,
             ),
         )
         plan = PortalPlanSchema.model_validate_json(response.text)
@@ -271,6 +272,14 @@ Gib für jedes gewählte Portal einen kurzen, treffenden deutschen `role_query` 
             if entry and entry["id"] not in seen_ids:
                 seen_ids.add(entry["id"])
                 built.append(entry)
+        # Falls Gemini weniger als 5 Portale geliefert hat, mit breitem Fallback auffüllen
+        if len(built) < 5:
+            for fb in build_fallback_platforms(target_roles, location):
+                if fb["id"] not in seen_ids:
+                    seen_ids.add(fb["id"])
+                    built.append(fb)
+                if len(built) >= 5:
+                    break
         return built or build_fallback_platforms(target_roles, location)
     except Exception:
         return build_fallback_platforms(target_roles, location)

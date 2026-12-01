@@ -173,10 +173,10 @@ class TestCvBuilder(unittest.TestCase):
         from harness.portal_discovery import build_fallback_platforms, discover_portals_with_gemini
 
         fb = build_fallback_platforms("Pflegefachkraft", "München")
-        self.assertGreaterEqual(len(fb), 3)
+        self.assertGreaterEqual(len(fb), 5)
         step = next(p for p in fb if p["type"] == "stepstone")
         self.assertIn("in-muenchen", step["search_url"])
-        self.assertEqual(step["max_items"], 65)
+        self.assertEqual(step["max_items"], 80)
 
         fake_resp = MagicMock()
         fake_resp.text = json.dumps({
@@ -191,10 +191,10 @@ class TestCvBuilder(unittest.TestCase):
         fake_client.models.generate_content.return_value = fake_resp
         with patch("google.genai.Client", return_value=fake_client):
             res = discover_portals_with_gemini("Pflegefachkraft", "Hamburg", api_key="fake-key")
-        self.assertEqual(len(res), 4)
-        self.assertEqual(res[0]["max_items"], 65)
-        self.assertEqual(res[1]["max_items"], 35)
-        self.assertEqual(res[2]["max_items"], 20)
+        self.assertGreaterEqual(len(res), 5)
+        self.assertEqual(res[0]["max_items"], 80)
+        self.assertEqual(res[1]["max_items"], 50)
+        self.assertEqual(res[2]["max_items"], 30)
         self.assertIn("in-hamburg", res[0]["search_url"])
 
 
