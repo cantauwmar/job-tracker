@@ -179,6 +179,7 @@
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
       <strong id="scoutBannerTitle" style="font-size:0.9rem;">Job-Scout läuft...</strong>
       <div style="display:flex; gap:6px;">
+        <button type="button" id="scoutStopBtn" class="btn btn-secondary btn-sm" style="color:var(--status-rejected-text); border-color:var(--status-rejected-text);" onclick="stopLiveScout()">Scout stoppen</button>
         <button type="button" id="scoutReloadBtn" class="btn btn-primary btn-sm" style="display:none;" onclick="window.location.reload()">Aktualisieren</button>
         <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('scoutLiveBanner').style.display='none'">Ausblenden</button>
       </div>
@@ -1069,8 +1070,10 @@
     const banner = document.getElementById('scoutLiveBanner');
     const title = document.getElementById('scoutBannerTitle');
     const reloadBtn = document.getElementById('scoutReloadBtn');
+    const stopBtn = document.getElementById('scoutStopBtn');
     banner.style.display = 'block';
     reloadBtn.style.display = 'none';
+    if (stopBtn) stopBtn.style.display = 'inline-flex';
     title.textContent = 'Job-Scout gestartet — durchsuche Portale...';
     try {
       await fetch('/api/scout/start', { method: 'POST' });
@@ -1082,10 +1085,27 @@
     }
   }
 
+  async function stopLiveScout() {
+    const stopBtn = document.getElementById('scoutStopBtn');
+    const title = document.getElementById('scoutBannerTitle');
+    if (stopBtn) stopBtn.disabled = true;
+    try {
+      await fetch('/api/scout/stop', { method: 'POST' });
+      if (scoutPollTimer) { clearInterval(scoutPollTimer); scoutPollTimer = null; }
+      if (stopBtn) { stopBtn.style.display = 'none'; stopBtn.disabled = false; }
+      if (title) title.textContent = 'Job-Scout gestoppt.';
+      showToast('Job-Scout wurde gestoppt.', 'success');
+    } catch (err) {
+      if (stopBtn) stopBtn.disabled = false;
+      showToast('Fehler beim Stoppen des Scouts.', 'error');
+    }
+  }
+
   async function pollScoutStatus() {
     const title = document.getElementById('scoutBannerTitle');
     const logEl = document.getElementById('scoutLogTail');
     const reloadBtn = document.getElementById('scoutReloadBtn');
+    const stopBtn = document.getElementById('scoutStopBtn');
     try {
       const res = await fetch('/api/scout/status');
       const data = await res.json();
@@ -1093,6 +1113,7 @@
       if (!data.running) {
         clearInterval(scoutPollTimer);
         scoutPollTimer = null;
+        if (stopBtn) stopBtn.style.display = 'none';
         title.textContent = 'Job-Scout abgeschlossen.';
         reloadBtn.style.display = 'inline-flex';
       }

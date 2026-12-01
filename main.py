@@ -697,6 +697,28 @@ def start_scout_endpoint():
     return {"status": "started"}
 
 
+@app.post("/api/scout/stop")
+def stop_scout_endpoint():
+    global SCOUT_PROCESS
+    if SCOUT_PROCESS is None or SCOUT_PROCESS.poll() is not None:
+        SCOUT_PROCESS = None
+        return {"status": "not_running"}
+    try:
+        SCOUT_PROCESS.terminate()
+        try:
+            SCOUT_PROCESS.wait(timeout=3)
+        except Exception:
+            SCOUT_PROCESS.kill()
+    finally:
+        SCOUT_PROCESS = None
+    try:
+        with open(SCOUT_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write("\n[Scout vom Nutzer gestoppt.]\n")
+    except Exception:
+        pass
+    return {"status": "stopped"}
+
+
 @app.get("/api/scout/status")
 def get_scout_status_endpoint():
     running = SCOUT_PROCESS is not None and SCOUT_PROCESS.poll() is None

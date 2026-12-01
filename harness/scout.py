@@ -172,6 +172,12 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
     forbidden = settings.get("forbidden_fields", "Germanistik, Jura, Medizin, Pflege, Call Center, Telesales, Rezeption, reines Text-Lektorat")
     location = settings.get("location", "Berlin oder Remote")
 
+    semester_info = (prof.get("semester") or "").strip()
+    allow_dual = any(k in target_roles.lower() for k in ("dual", "ausbildung"))
+    dual_rule = ""
+    if semester_info and not allow_dual:
+        dual_rule = f"\n    5. Duales Studium / Ausbildung:\n       - Kandidat:in ist bereits immatrikuliert ({semester_info}) und sucht KEIN neues Studium/Ausbildung -> 'Duales Studium' oder 'Ausbildung' SOFORT ABLEHNEN (is_match = false)!"
+
     prompt = f"""
     Du bist ein extrem sorgfältiger Bewerbungs-Scout für {candidate_name}, studierend im Studiengang {degree} an der {university}.
     Prüfe die folgende Stellenanzeige objektiv und entscheide, ob es sich um einen passenden Job handelt.
@@ -191,7 +197,7 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
     3. Vollzeit- oder Senior-Positionen:
        - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder 40h/Woche Vollzeitstellen -> KEIN Match.
     4. Schlechter Stundenlohn:
-       - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.
+       - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.{dual_rule}
 
     MATCH-BEDINGUNGEN (is_match = true):
     - Werkstudentenstellen im Bereich Softwareentwicklung, Web/Backend/Frontend, Data Engineering/Science, IT-Support/Helpdesk, QA/Testing, Cloud/Sysadmin, oder KI-Entwicklung mit echtem Coding.
@@ -804,10 +810,12 @@ def main():
             continue
 
         # Stufe 1c Filter: Deterministischer Regex-Pre-Filter (0 ms, spart LLM-Quota)
+        allow_dual = any(k in (settings.get("target_roles") or "").lower() for k in ("dual", "ausbildung"))
         passed, reject_reason = pre_filter_job(
             title=title,
             description=job.get("description", ""),
             company=job.get("company", ""),
+            allow_dual_study=allow_dual,
         )
         if not passed:
             prefiltered_count += 1

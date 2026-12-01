@@ -328,11 +328,17 @@ PREFILTER_RATER_TRAP_RX = re.compile(
     re.IGNORECASE,
 )
 
+PREFILTER_DUAL_RX = re.compile(
+    r"\b(duales?\s+studium|dual\s+studieren|ausbildungsplatz|auszubildende[rn]?|azubi)\b",
+    re.IGNORECASE,
+)
+
 
 def pre_filter_job(
     title: str,
     description: str = "",
     company: str = "",
+    allow_dual_study: bool = False,
 ) -> Tuple[bool, Optional[str]]:
     """
     Prüft Roh-Inserate lokal vor dem Gemini-Aufruf.
@@ -345,6 +351,9 @@ def pre_filter_job(
 
     if PREFILTER_INITIATIV_RX.search(clean_title):
         return False, "Initiativbewerbung / Talentpool"
+
+    if not allow_dual_study and PREFILTER_DUAL_RX.search(clean_title):
+        return False, "Duales Studium / Ausbildung (nicht gesucht)"
 
     has_student_marker = bool(PREFILTER_STUDENT_RX.search(clean_title))
 
