@@ -58,19 +58,51 @@ from harness.mail_sync import run_privacy_mail_sync
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(get_env_path())
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
+STATIC_DIR = os.path.join(BASE_DIR, "static")
 OUTPUT_DIR = os.getenv("TAILOR_OUTPUT_DIR", os.path.join(BASE_DIR, "output"))
 UPLOADS_DIR = get_uploads_dir()
 os.makedirs(OUTPUT_DIR, exist_ok=True)
+os.makedirs(STATIC_DIR, exist_ok=True)
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
-app = FastAPI(title="Job Tracker API")
+
+def _load_inline_brand_svg(filename: str, aria_label: str, css_class: str) -> str:
+    path = os.path.join(STATIC_DIR, "brand", filename)
+    if not os.path.isfile(path):
+        return ""
+    raw = open(path, "r", encoding="utf-8").read().strip()
+    return raw.replace(
+        "<svg ",
+        f'<svg class="{css_class}" role="img" aria-label="{aria_label}" ',
+        1,
+    )
+
+
+templates.env.globals["caat_lockup_svg"] = _load_inline_brand_svg(
+    "caat_lockup_pixel.svg",
+    "CAAT – centralized application automation & tracking",
+    "caat-logo caat-logo-full",
+)
+templates.env.globals["caat_lockup_compact_svg"] = _load_inline_brand_svg(
+    "caat_lockup_pixel_compact.svg",
+    "CAAT – centralized application automation & tracking",
+    "caat-logo caat-logo-compact",
+)
+templates.env.globals["caat_cat_svg"] = _load_inline_brand_svg(
+    "caat_cat_pixel.svg",
+    "CAAT Katze",
+    "caat-cat-mascot",
+)
+
+app = FastAPI(title="CAAT – Job Tracker API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/output", StaticFiles(directory=OUTPUT_DIR), name="output")
 
 ACTIVE_APPLY_FILE = os.path.join(get_data_dir() if os.getenv("JOB_TRACKER_DATA_DIR") else os.path.join(BASE_DIR, "harness"), ".active_apply.json")

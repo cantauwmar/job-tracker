@@ -3,251 +3,62 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Einstellungen · Werkstudent Job-Tracker</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
-      --bg: #0b0f17;
-      --surface-1: #131a26;
-      --surface-2: #1b2434;
-      --surface-3: #243044;
-      --border: rgba(255, 255, 255, 0.1);
-      --border-hover: rgba(255, 255, 255, 0.2);
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --cobalt: #38bdf8;
-      --emerald: #34d399;
-      --emerald-subtle: rgba(52, 211, 153, 0.12);
-      --amber: #fbbf24;
-      --amber-subtle: rgba(251, 191, 36, 0.12);
-      --rose: #f87171;
-      --radius-sm: 6px;
-      --radius-md: 8px;
-      --radius-lg: 12px;
-      --radius-full: 9999px;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: var(--font-sans);
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 1.5rem 2rem 4rem;
-    }
-    .app-container { max-width: 1120px; margin: 0 auto; }
-    .top-nav {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.75rem;
-      padding-bottom: 1.25rem;
-      border-bottom: 1px solid var(--border);
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-    .title-group h1 { font-size: 1.55rem; font-weight: 700; color: #fff; }
-    .title-group p { font-size: 0.85rem; color: var(--text-muted); }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      padding: 0.55rem 1rem;
-      border-radius: var(--radius-sm);
-      font-size: 0.85rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      border: 1px solid transparent;
-      text-decoration: none;
-    }
-    .btn-primary { background: var(--cobalt); color: #0b0f17; }
-    .btn-primary:hover { background: #7dd3fc; }
-    .btn-secondary { background: var(--surface-2); border-color: var(--border); color: var(--text); }
-    .btn-secondary:hover { background: var(--surface-3); border-color: var(--border-hover); }
-    .btn-icon {
-      padding: 0.52rem 0.72rem;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: 0.85rem;
-      white-space: nowrap;
-    }
-    .btn-icon:hover { background: var(--surface-3); color: var(--text); border-color: var(--border-hover); }
-
-    .diag-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.5rem; }
-    .diag-pill {
-      font-size: 0.78rem;
-      padding: 0.3rem 0.75rem;
-      border-radius: var(--radius-full);
-      border: 1px solid var(--border);
-      background: var(--surface-1);
-      color: var(--text-muted);
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .diag-pill:hover { border-color: var(--border-hover); color: var(--text); }
-    .diag-pill.ok { background: var(--emerald-subtle); border-color: rgba(52, 211, 153, 0.35); color: var(--emerald); }
-    .diag-pill.warn { background: var(--amber-subtle); border-color: rgba(251, 191, 36, 0.35); color: var(--amber); }
-    .field-hint { font-size: 0.76rem; color: var(--text-muted); margin-top: 0.15rem; }
-    .field-hint a { color: var(--cobalt); text-decoration: none; }
-    .field-hint a:hover { text-decoration: underline; }
-    .doc-section {
-      grid-column: 1 / -1;
-      margin-top: 0.4rem;
-      padding: 1rem 1.1rem;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.9rem;
-    }
-    .doc-section h3 { grid-column: 1 / -1; font-size: 0.92rem; color: #fff; font-weight: 600; }
-    @media (max-width: 780px) { .doc-section { grid-template-columns: 1fr; } }
-
-    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
-    .tab-btn {
-      background: var(--surface-1);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      padding: 0.5rem 1rem;
-      border-radius: var(--radius-sm);
-      font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: rgba(56, 189, 248, 0.14);
-      border-color: var(--cobalt);
-      color: var(--cobalt);
-    }
-
-    .panel {
-      display: none;
-      background: var(--surface-1);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 1.5rem;
-    }
-    .panel.active { display: block; }
-    .panel h2 { font-size: 1.1rem; color: #fff; margin-bottom: 0.35rem; }
-    .panel-sub { font-size: 0.84rem; color: var(--text-muted); margin-bottom: 1.25rem; }
-
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-    @media (max-width: 780px) {
-      .form-grid { grid-template-columns: 1fr; }
-      body { padding: 1rem; }
-    }
-    .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
-    .form-group.full { grid-column: 1 / -1; }
-    .form-group label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
-    .form-group input, .form-group textarea, .form-group select {
-      width: 100%;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 0.58rem 0.8rem;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.86rem;
-    }
-    .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
-      outline: 2px solid var(--cobalt);
-      outline-offset: -1px;
-    }
-    .input-row { display: flex; gap: 0.45rem; align-items: center; }
-    .input-row input { flex: 1; }
-
-    .panel-actions {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-top: 1.35rem;
-      padding-top: 1rem;
-      border-top: 1px solid var(--border);
-      flex-wrap: wrap;
-    }
-    .status-msg { font-size: 0.84rem; min-height: 1.2rem; }
-    .platform-list { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 0.5rem; }
-    .platform-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      padding: 0.7rem 1rem;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      flex-wrap: wrap;
-    }
-    .platform-row label { display: flex; align-items: center; gap: 0.65rem; cursor: pointer; font-size: 0.86rem; font-weight: 500; }
-    .platform-controls { display: flex; align-items: center; gap: 0.6rem; }
-    .platform-meta { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); }
-    .max-input {
-      width: 72px !important;
-      padding: 0.32rem 0.5rem !important;
-      font-family: var(--font-mono) !important;
-      font-size: 0.8rem !important;
-      text-align: right;
-    }
-    .add-platform-box {
-      margin-top: 1rem;
-      padding: 1rem;
-      background: rgba(11, 15, 23, 0.45);
-      border: 1px dashed var(--border-hover);
-      border-radius: var(--radius-md);
-    }
-    .add-platform-grid {
-      display: grid;
-      grid-template-columns: 1.2fr 0.8fr 1.6fr 0.5fr auto;
-      gap: 0.6rem;
-      align-items: end;
-      margin-top: 0.6rem;
-    }
-    @media (max-width: 820px) {
-      .add-platform-grid { grid-template-columns: 1fr; }
-    }
-  </style>
+  <title>Einstellungen · CAAT</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/caat_cat_pixel.svg">
+  <link rel="stylesheet" href="/static/caat.css">
 </head>
 <body>
-<div class="app-container">
-  <header class="top-nav">
-    <div class="title-group">
-      <h1>Einstellungen & Konfiguration</h1>
-      <p>Profil, Job-Scout, API-Keys und Mail-Sync zentral verwalten (wirkt sofort ohne Neustart)</p>
-    </div>
-    <div style="display:flex; gap:0.6rem;">
-      <a href="/" class="btn btn-secondary">← Zurück zur Pipeline</a>
+{% include "_caat_icons.html" %}
+
+<div class="app-container" style="max-width:1100px;">
+  <header class="caat-header">
+    <a href="/" class="brand-link" aria-label="CAAT Startseite">
+      {{ caat_lockup_svg | safe }}
+      {{ caat_lockup_compact_svg | safe }}
+    </a>
+    <div class="header-controls">
+      <a href="/" class="btn btn-secondary">
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-undo"/></svg>
+        Zurück zur Pipeline
+      </a>
     </div>
   </header>
 
+  <hr class="dot-divider">
+  <div class="header-halftone" aria-hidden="true"></div>
+
+  <div class="section-kicker">EINSTELLUNGEN &amp; KONFIGURATION</div>
   <div class="diag-bar" id="diagBar">
     <span class="diag-pill">Lade Systemstatus...</span>
   </div>
 
-  <div class="tabs" role="tablist">
-    <button class="tab-btn active" onclick="switchTab('profile', this)">👤 Profil & Autofill</button>
-    <button class="tab-btn" onclick="switchTab('scout', this)">🔍 Job-Scout & Portale</button>
-    <button class="tab-btn" onclick="switchTab('keys', this)">🔑 API-Keys & Pfade</button>
-    <button class="tab-btn" onclick="switchTab('mail', this)">📬 Mail-Sync & MCP</button>
+  <div class="tabs" role="tablist" aria-label="Einstellungsbereiche">
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" onclick="switchTab('profile', this)">
+      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-note"/></svg>
+      Profil &amp; Autofill
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('scout', this)">
+      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-search"/></svg>
+      Job-Scout &amp; Portale
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('keys', this)">
+      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-settings"/></svg>
+      API-Keys &amp; Pfade
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('mail', this)">
+      <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-mail"/></svg>
+      Mail-Sync &amp; IMAP
+    </button>
   </div>
 
   <!-- TAB 1: PROFIL -->
-  <section id="tab-profile" class="panel active">
+  <section id="tab-profile" class="caat-card panel active" role="tabpanel">
     <h2>Persönliches Profil (<code>harness/profile.json</code>)</h2>
-    <p class="panel-sub">Diese Daten nutzen Chrome-Extension, Anschreiben-Tailoring und Bewerbungs-Generator.</p>
+    <p class="panel-sub">Wird von Chrome-Extension, Anschreiben-Tailoring und Bewerbungs-Generator genutzt (wirkt sofort ohne Neustart).</p>
     <div class="form-grid" id="profileGrid">
-      <div class="form-group"><label>Vollständiger Name</label><input id="p_name"></div>
+      <div class="form-group"><label for="p_name">Vollständiger Name</label><input id="p_name"></div>
       <div class="form-group">
-        <label>Anrede</label>
+        <label for="p_salutation">Anrede</label>
         <select id="p_salutation">
           <option value="Herr">Herr</option>
           <option value="Frau">Frau</option>
@@ -255,24 +66,24 @@
           <option value="">Keine Angabe</option>
         </select>
       </div>
-      <div class="form-group"><label>Vorname</label><input id="p_first_name"></div>
-      <div class="form-group"><label>Nachname</label><input id="p_last_name"></div>
-      <div class="form-group"><label>Bewerbungs-E-Mail (+jobs empfohlen)</label><input id="p_apply_email"></div>
-      <div class="form-group"><label>Standard-E-Mail</label><input id="p_email"></div>
-      <div class="form-group"><label>Telefonnummer</label><input id="p_phone"></div>
-      <div class="form-group"><label>Straße & Hausnummer</label><input id="p_street"></div>
-      <div class="form-group"><label>PLZ</label><input id="p_zip"></div>
-      <div class="form-group"><label>Stadt</label><input id="p_city"></div>
-      <div class="form-group"><label>Universität / Hochschule</label><input id="p_university"></div>
-      <div class="form-group"><label>Studiengang / Abschluss</label><input id="p_degree" placeholder="z.B. B.Sc. Informatik"></div>
-      <div class="form-group"><label>Aktuelles Semester</label><input id="p_semester" placeholder="z.B. 5. Fachsemester"></div>
-      <div class="form-group"><label>Erwarteter Abschluss</label><input id="p_expected_graduation" placeholder="z.B. 09/2027"></div>
-      <div class="form-group"><label>Wochenstunden (Zahl für Rechner)</label><input id="p_weekly_hours_num" type="number" min="1" max="40"></div>
-      <div class="form-group"><label>Verfügbarkeit (Text)</label><input id="p_availability" placeholder="12 bis 18 Wochenstunden, ab sofort"></div>
-      <div class="form-group"><label>GitHub URL</label><input id="p_github_url" placeholder="https://github.com/..."></div>
-      <div class="form-group"><label>Portfolio / LinkedIn URL</label><input id="p_portfolio_url" placeholder="https://..."></div>
+      <div class="form-group"><label for="p_first_name">Vorname</label><input id="p_first_name"></div>
+      <div class="form-group"><label for="p_last_name">Nachname</label><input id="p_last_name"></div>
+      <div class="form-group"><label for="p_apply_email">Bewerbungs-E-Mail (+jobs empfohlen)</label><input id="p_apply_email"></div>
+      <div class="form-group"><label for="p_email">Standard-E-Mail</label><input id="p_email"></div>
+      <div class="form-group"><label for="p_phone">Telefonnummer</label><input id="p_phone"></div>
+      <div class="form-group"><label for="p_street">Straße &amp; Hausnummer</label><input id="p_street"></div>
+      <div class="form-group"><label for="p_zip">PLZ</label><input id="p_zip"></div>
+      <div class="form-group"><label for="p_city">Stadt</label><input id="p_city"></div>
+      <div class="form-group"><label for="p_university">Universität / Hochschule / Ausbildung</label><input id="p_university"></div>
+      <div class="form-group"><label for="p_degree">Studiengang / Abschluss</label><input id="p_degree" placeholder="z.B. B.Sc. Informatik"></div>
+      <div class="form-group"><label for="p_semester">Aktuelles Semester</label><input id="p_semester" placeholder="z.B. 5. Fachsemester"></div>
+      <div class="form-group"><label for="p_expected_graduation">Erwarteter Abschluss</label><input id="p_expected_graduation" placeholder="z.B. 09/2027"></div>
+      <div class="form-group"><label for="p_weekly_hours_num">Wochenstunden (Zahl für Rechner)</label><input id="p_weekly_hours_num" type="number" min="1" max="40"></div>
+      <div class="form-group"><label for="p_availability">Verfügbarkeit (Text)</label><input id="p_availability" placeholder="12 bis 18 Wochenstunden, ab sofort"></div>
+      <div class="form-group"><label for="p_github_url">GitHub URL</label><input id="p_github_url" placeholder="https://github.com/..."></div>
+      <div class="form-group"><label for="p_portfolio_url">Portfolio / LinkedIn URL</label><input id="p_portfolio_url" placeholder="https://..."></div>
       <div class="form-group">
-        <label>Staatsangehörigkeit</label>
+        <label for="p_citizenship">Staatsangehörigkeit</label>
         <select id="p_citizenship">
           <option value="Deutsch">Deutsch</option>
           <option value="EU-Bürger (sonstige)">EU-Bürger (sonstige)</option>
@@ -282,7 +93,7 @@
         </select>
       </div>
       <div class="form-group">
-        <label>Arbeitserlaubnis (Deutschland / EU)</label>
+        <label for="p_work_authorization">Arbeitserlaubnis (Deutschland / EU)</label>
         <select id="p_work_authorization">
           <option value="Ja (EU-Bürger, kein Visum nötig)">Ja (EU-Bürger, kein Visum nötig)</option>
           <option value="Ja (Aufenthaltserlaubnis / Visum vorhanden)">Ja (Aufenthaltserlaubnis / Visum vorhanden)</option>
@@ -290,13 +101,14 @@
         </select>
       </div>
       <div class="form-group">
-        <label>Umzugsbereitschaft</label>
+        <label for="p_willing_to_relocate">Umzugsbereitschaft</label>
         <select id="p_willing_to_relocate">
           <option value="Nein">Nein</option>
           <option value="Ja">Ja</option>
           <option value="Nach Absprache">Nach Absprache</option>
         </select>
       </div>
+
       <div class="doc-section">
         <h3>Dokumenten-Modus &amp; Unterlagen-Uploads</h3>
         <div class="form-group full">
@@ -305,24 +117,36 @@
             <option value="hybrid">Hybrid: Eigenen Lebenslauf (PDF) nutzen + nur Anschreiben per KI generieren</option>
             <option value="latex">Voll-LaTeX: Lebenslauf &amp; Anschreiben komplett aus Profil generieren</option>
           </select>
-          <span class="field-hint">Tipp: Im Hybrid-Modus bleibt dein eigener Lebenslauf unverändert; ohne lokales LaTeX liefert das System das Anschreiben direkt als kopierbaren Klartext.</span>
+          <span class="field-hint">Im Hybrid-Modus bleibt dein eigener Lebenslauf unverändert; ohne lokales LaTeX wird das Anschreiben als kopierbarer Klartext bereitgestellt.</span>
         </div>
         <div class="form-group full">
           <label for="p_custom_cv_pdf">Eigener Lebenslauf (PDF, für Hybrid-Modus)</label>
           <div class="input-row">
-            <input id="p_custom_cv_pdf" placeholder="Dateiname in uploads/ oder relativer Pfad (z.B. cv_mein_name.pdf)">
+            <input id="p_custom_cv_pdf" placeholder="Dateiname in uploads/ oder relativer Pfad">
             <input type="file" id="up_cv" accept=".pdf,application/pdf" hidden onchange="uploadDoc('cv', this, 'p_custom_cv_pdf')">
-            <button type="button" class="btn-icon" onclick="document.getElementById('up_cv').click()">⬆ Hochladen</button>
-            <button type="button" class="btn-icon native-picker-btn" onclick="browsePath('p_custom_cv_pdf', 'file', 'Lebenslauf PDF wählen', '*.pdf', true)">📂 Wählen</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('up_cv').click()">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-upload"/></svg>
+              Hochladen
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('p_custom_cv_pdf', 'file', 'Lebenslauf PDF wählen', '*.pdf', true)">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-folder"/></svg>
+              Wählen
+            </button>
           </div>
         </div>
         <div class="form-group">
           <label for="p_transcript_pdf">Studienzeugnis (PDF, optional)</label>
           <div class="input-row">
-            <input id="p_transcript_pdf" placeholder="Dateiname oder Pfad (z.B. studienzeugnis.pdf)">
+            <input id="p_transcript_pdf" placeholder="Dateiname oder Pfad">
             <input type="file" id="up_transcript" accept=".pdf,application/pdf" hidden onchange="uploadDoc('transcript', this, 'p_transcript_pdf')">
-            <button type="button" class="btn-icon" onclick="document.getElementById('up_transcript').click()">⬆ Hochladen</button>
-            <button type="button" class="btn-icon native-picker-btn" onclick="browsePath('p_transcript_pdf', 'file', 'Studienzeugnis PDF wählen', '*.pdf', true)">📂 Wählen</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('up_transcript').click()">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-upload"/></svg>
+              Hochladen
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('p_transcript_pdf', 'file', 'Studienzeugnis PDF wählen', '*.pdf', true)">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-folder"/></svg>
+              Wählen
+            </button>
           </div>
         </div>
         <div class="form-group">
@@ -330,53 +154,66 @@
           <div class="input-row">
             <input id="p_photo_path" placeholder="Optional: bewerbungsfoto.jpg">
             <input type="file" id="up_photo" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden onchange="uploadDoc('photo', this, 'p_photo_path')">
-            <button type="button" class="btn-icon" onclick="document.getElementById('up_photo').click()">⬆ Hochladen</button>
-            <button type="button" class="btn-icon native-picker-btn" onclick="browsePath('p_photo_path', 'file', 'Bewerbungsfoto wählen', '*.jpg *.png', true)">📂 Wählen</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('up_photo').click()">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-upload"/></svg>
+              Hochladen
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('p_photo_path', 'file', 'Bewerbungsfoto wählen', '*.jpg *.png', true)">
+              <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-folder"/></svg>
+              Wählen
+            </button>
           </div>
         </div>
       </div>
-      <div class="form-group full"><label>Sprachen</label><input id="p_languages"></div>
-      <div class="form-group full"><label>Fachkenntnisse, Skills &amp; Schwerpunkte (branchenübergreifend, kommagetrennt)</label><input id="p_skills_languages" placeholder="z.B. Buchhaltung, DATEV, MS Excel oder Python, SQL, FastAPI"></div>
-      <div class="form-group full"><label>Tools, Software &amp; Methoden</label><input id="p_skills_tools" placeholder="z.B. SAP, MS Office, Projektmanagement oder Linux, Git, Docker"></div>
-      <div class="form-group full"><label>Kurz-Bio für KI-Tailoring</label><textarea id="p_prompt_bio" rows="3"></textarea></div>
+
+      <div class="form-group full"><label for="p_languages">Sprachen</label><input id="p_languages"></div>
+      <div class="form-group full"><label for="p_skills_languages">Fachkenntnisse, Skills &amp; Schwerpunkte (branchenübergreifend, kommagetrennt)</label><input id="p_skills_languages" placeholder="z.B. Buchhaltung, DATEV, MS Excel oder Python, SQL, FastAPI"></div>
+      <div class="form-group full"><label for="p_skills_tools">Tools, Software &amp; Methoden</label><input id="p_skills_tools" placeholder="z.B. SAP, MS Office, Projektmanagement oder Linux, Git, Docker"></div>
+      <div class="form-group full"><label for="p_prompt_bio">Kurz-Bio für KI-Tailoring</label><textarea id="p_prompt_bio" rows="3"></textarea></div>
     </div>
     <div class="panel-actions">
       <span class="status-msg" id="msgProfile"></span>
-      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-        <button type="button" class="btn btn-secondary" onclick="discoverSkills()">✨ Skills aus Lebenslauf &amp; Zielrollen erkennen</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" onclick="discoverSkills()">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-sparkle"/></svg>
+          Skills aus Lebenslauf &amp; Zielrollen erkennen
+        </button>
         <button type="button" class="btn btn-primary" onclick="saveProfile()">Profil speichern</button>
       </div>
     </div>
   </section>
 
   <!-- TAB 2: SCOUT -->
-  <section id="tab-scout" class="panel">
+  <section id="tab-scout" class="caat-card panel" role="tabpanel">
     <h2>Job-Scout Parameter (<code>harness/sources_config.json</code>)</h2>
     <p class="panel-sub">Steuert Zielrollen, Limits pro Jobbörse und eigene RSS-/Portal-Quellen.</p>
     <div class="form-grid">
-      <div class="form-group"><label>Mindest-Stundenlohn (€/h)</label><input type="number" step="0.5" id="s_min_wage"></div>
-      <div class="form-group"><label>Standort-Fokus</label><input id="s_location" placeholder="Berlin oder Remote"></div>
-      <div class="form-group full"><label>Gesuchte Zielrollen & Tech-Stacks</label><textarea id="s_target_roles" rows="2"></textarea></div>
-      <div class="form-group full"><label>Ausschluss-Bereiche</label><textarea id="s_forbidden" rows="2"></textarea></div>
+      <div class="form-group"><label for="s_min_wage">Mindest-Stundenlohn (€/h)</label><input type="number" step="0.5" id="s_min_wage"></div>
+      <div class="form-group"><label for="s_location">Standort-Fokus</label><input id="s_location" placeholder="Berlin oder Remote"></div>
+      <div class="form-group full"><label for="s_target_roles">Gesuchte Zielrollen &amp; Schwerpunkte</label><textarea id="s_target_roles" rows="2"></textarea></div>
+      <div class="form-group full"><label for="s_forbidden">Ausschluss-Bereiche</label><textarea id="s_forbidden" rows="2"></textarea></div>
     </div>
-    <div style="margin-top:1.25rem;">
-      <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted);">Aktivierte Jobbörsen & Anzeigen-Limit</label>
+    <div style="margin-top:16px;">
+      <div class="section-kicker">AKTIVIERTE JOBBÖRSEN &amp; LIMIT</div>
       <div class="platform-list" id="platformsList"></div>
 
       <div class="add-platform-box">
-        <div style="font-size:0.82rem; font-weight:600; color:var(--cobalt);">+ Neue Jobbörse hinzufügen</div>
+        <div class="section-kicker" style="margin-bottom:6px;">NEUE JOBBÖRSE HINZUFÜGEN</div>
         <div class="add-platform-grid">
-          <div class="form-group"><label>Name</label><input id="np_name" placeholder="z.B. Python Jobs RSS"></div>
+          <div class="form-group"><label for="np_name">Name</label><input id="np_name" placeholder="z.B. Python Jobs RSS"></div>
           <div class="form-group">
-            <label>Typ</label>
+            <label for="np_type">Typ</label>
             <select id="np_type">
               <option value="web">Online-Jobbörse / Karriereseite</option>
               <option value="rss">RSS- / Atom-Feed</option>
             </select>
           </div>
-          <div class="form-group"><label>URL / Feed-URL</label><input id="np_url" placeholder="https://..."></div>
-          <div class="form-group"><label>Max</label><input id="np_max" type="number" min="1" max="200" value="25"></div>
-          <button type="button" class="btn btn-secondary" onclick="addPlatform()">+ Hinzufügen</button>
+          <div class="form-group"><label for="np_url">URL / Feed-URL</label><input id="np_url" placeholder="https://..."></div>
+          <div class="form-group"><label for="np_max">Max</label><input id="np_max" type="number" min="1" max="200" value="25"></div>
+          <button type="button" class="btn btn-secondary" onclick="addPlatform()">
+            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
+            Hinzufügen
+          </button>
         </div>
       </div>
     </div>
@@ -387,75 +224,81 @@
   </section>
 
   <!-- TAB 3: API KEYS & PFADE -->
-  <section id="tab-keys" class="panel">
-    <h2>API-Keys & Verzeichnisse (<code>.env</code>)</h2>
-    <p class="panel-sub">Keys sind standardmäßig verborgen — über das Auge-Symbol kannst du sie im Klartext prüfen.</p>
+  <section id="tab-keys" class="caat-card panel" role="tabpanel">
+    <h2>API-Keys &amp; Verzeichnisse (<code>.env</code>)</h2>
+    <p class="panel-sub">Schlüssel bleiben standardmäßig verborgen — über das Augen-Symbol kannst du sie im Klartext prüfen.</p>
     <div class="form-grid">
       <div class="form-group">
-        <label>Gemini API-Key (Standard / Scout / Mail-Sync)</label>
+        <label for="e_gemini">Gemini API-Key (Standard / Scout / Mail-Sync)</label>
         <div class="input-row">
           <input type="password" id="e_gemini" autocomplete="off" placeholder="AIza...">
-          <button type="button" class="btn-icon" onclick="toggleSecret('e_gemini', this)" title="Anzeigen / Verbergen">👁</button>
+          <button type="button" class="icon-btn" onclick="toggleSecret('e_gemini')" aria-label="API-Key anzeigen oder verbergen">
+            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
+          </button>
         </div>
         <span class="field-hint">Kostenlosen Key erstellen unter <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a></span>
       </div>
       <div class="form-group">
-        <label>Gemini Pro API-Key (Optional für Tailoring)</label>
+        <label for="e_gemini_pro">Gemini Pro API-Key (Optional für Tailoring)</label>
         <div class="input-row">
           <input type="password" id="e_gemini_pro" autocomplete="off">
-          <button type="button" class="btn-icon" onclick="toggleSecret('e_gemini_pro', this)" title="Anzeigen / Verbergen">👁</button>
+          <button type="button" class="icon-btn" onclick="toggleSecret('e_gemini_pro')" aria-label="Pro API-Key anzeigen oder verbergen">
+            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
+          </button>
         </div>
       </div>
       <div class="form-group">
-        <label>Bewerbungs-Basisordner (<code>BEWERBUNG_DIR</code>)</label>
+        <label for="e_bew_dir">Bewerbungs-Basisordner (<code>BEWERBUNG_DIR</code>)</label>
         <div class="input-row">
           <input id="e_bew_dir" placeholder=".">
-          <button type="button" class="btn-icon native-picker-btn" onclick="browsePath('e_bew_dir', 'dir', 'Bewerbungs-Basisordner wählen')">📂 Ordner</button>
+          <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('e_bew_dir', 'dir', 'Bewerbungs-Basisordner wählen')">Ordner</button>
         </div>
       </div>
       <div class="form-group">
-        <label>PDF-Ausgabeordner (<code>TAILOR_OUTPUT_DIR</code>)</label>
+        <label for="e_out_dir">PDF-Ausgabeordner (<code>TAILOR_OUTPUT_DIR</code>)</label>
         <div class="input-row">
           <input id="e_out_dir" placeholder="./output">
-          <button type="button" class="btn-icon native-picker-btn" onclick="browsePath('e_out_dir', 'dir', 'PDF-Ausgabeordner wählen')">📂 Ordner</button>
+          <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('e_out_dir', 'dir', 'PDF-Ausgabeordner wählen')">Ordner</button>
         </div>
       </div>
     </div>
     <div class="panel-actions">
       <span class="status-msg" id="msgKeys"></span>
-      <div style="display:flex; gap:0.5rem;">
+      <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-secondary" onclick="testGemini()">Gemini-Key testen</button>
         <button type="button" class="btn btn-primary" onclick="saveEnv('msgKeys')">Speichern</button>
       </div>
     </div>
   </section>
 
-  <!-- TAB 4: MAIL-SYNC & MCP -->
-  <section id="tab-mail" class="panel">
-    <h2>Mail-Sync & Entwürfe (Thunderbird-Bridge oder Direkt-IMAP)</h2>
-    <p class="panel-sub">Nutze lokal Thunderbird (`mail_bridge.py`) oder alternativ jedes Standard-IMAP-Postfach mit App-Passwort.</p>
+  <!-- TAB 4: MAIL-SYNC -->
+  <section id="tab-mail" class="caat-card panel" role="tabpanel">
+    <h2>Mail-Sync &amp; Entwürfe (Thunderbird-Bridge oder Direkt-IMAP)</h2>
+    <p class="panel-sub">Nutze lokal Thunderbird (<code>mail_bridge.py</code>) oder alternativ jedes Standard-IMAP-Postfach mit App-Passwort.</p>
     <div class="form-grid">
       <div class="form-group full">
-        <label>Thunderbird-Bridge Skriptpfad (<code>MAIL_BRIDGE_PATH</code>, optional)</label>
+        <label for="e_mail_bridge">Thunderbird-Bridge Skriptpfad (<code>MAIL_BRIDGE_PATH</code>, optional)</label>
         <div class="input-row">
-          <input id="e_mail_bridge" placeholder="Optional: Pfad zu mail_bridge.py...">
-          <button type="button" class="btn-icon native-picker-btn" onclick="browsePath('e_mail_bridge', 'file', 'mail_bridge.py wählen', '*.py')">📂 Datei</button>
+          <input id="e_mail_bridge" placeholder="Optional: Pfad zu mail_bridge.py">
+          <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('e_mail_bridge', 'file', 'mail_bridge.py wählen', '*.py')">Datei</button>
         </div>
       </div>
-      <div class="form-group"><label>Direkt-IMAP Host (Fallback ohne Thunderbird)</label><input id="e_imap_host" placeholder="imap.gmail.com"></div>
-      <div class="form-group"><label>IMAP Port</label><input id="e_imap_port" placeholder="993"></div>
-      <div class="form-group"><label>IMAP Benutzername / E-Mail</label><input id="e_imap_user"></div>
+      <div class="form-group"><label for="e_imap_host">Direkt-IMAP Host</label><input id="e_imap_host" placeholder="imap.gmail.com"></div>
+      <div class="form-group"><label for="e_imap_port">IMAP Port</label><input id="e_imap_port" placeholder="993"></div>
+      <div class="form-group"><label for="e_imap_user">IMAP Benutzername / E-Mail</label><input id="e_imap_user"></div>
       <div class="form-group">
-        <label>IMAP Passwort / App-Passwort</label>
+        <label for="e_imap_pw">IMAP Passwort / App-Passwort</label>
         <div class="input-row">
           <input type="password" id="e_imap_pw" autocomplete="off">
-          <button type="button" class="btn-icon" onclick="toggleSecret('e_imap_pw', this)" title="Anzeigen / Verbergen">👁</button>
+          <button type="button" class="icon-btn" onclick="toggleSecret('e_imap_pw')" aria-label="Passwort anzeigen oder verbergen">
+            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
+          </button>
         </div>
       </div>
     </div>
     <div class="panel-actions">
       <span class="status-msg" id="msgMail"></span>
-      <div style="display:flex; gap:0.5rem;">
+      <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-secondary" onclick="testMail()">Mail-Verbindung testen</button>
         <button type="button" class="btn btn-primary" onclick="saveEnv('msgMail')">Mail-Einstellungen speichern</button>
       </div>
@@ -468,12 +311,25 @@
   let rawSources = { settings: {}, platforms: [] };
 
   function switchTab(name, btn) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     const targetBtn = btn || Array.from(document.querySelectorAll('.tab-btn')).find(b => (b.getAttribute('onclick') || '').includes(`'${name}'`));
-    if (targetBtn) targetBtn.classList.add('active');
+    if (targetBtn) { targetBtn.classList.add('active'); targetBtn.setAttribute('aria-selected', 'true'); }
     const panel = document.getElementById(`tab-${name}`);
     if (panel) panel.classList.add('active');
+  }
+
+  function setMsg(id, text, ok = true) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.style.color = ok ? 'var(--status-applied-badge)' : 'var(--status-rejected-badge)';
+    el.textContent = text;
+  }
+
+  function toggleSecret(inputId) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    inp.type = inp.type === 'password' ? 'text' : 'password';
   }
 
   async function uploadDoc(slot, inputEl, targetInputId) {
@@ -485,16 +341,11 @@
     try {
       const res = await fetch(`/api/settings/upload/${slot}`, { method: 'POST', body: fd });
       const data = await res.json();
-      if (!res.ok) {
-        setMsg('msgProfile', data.detail || 'Upload fehlgeschlagen.', false);
-        return;
-      }
+      if (!res.ok) { setMsg('msgProfile', data.detail || 'Upload fehlgeschlagen.', false); return; }
       document.getElementById(targetInputId).value = data.path;
-      if (slot === 'cv' && data.cv_mode) {
-        setSelectValue(document.getElementById('p_cv_mode'), data.cv_mode);
-      }
-      const skillNote = data.discovered_skills ? ` & ${data.discovered_skills} Skills automatisch erkannt` : '';
-      setMsg('msgProfile', `✓ ${file.name} hochgeladen${skillNote}.`);
+      if (slot === 'cv' && data.cv_mode) setSelectValue(document.getElementById('p_cv_mode'), data.cv_mode);
+      const skillNote = data.discovered_skills ? ` und ${data.discovered_skills} Skills automatisch erkannt` : '';
+      setMsg('msgProfile', `${file.name} hochgeladen${skillNote}.`);
       loadAllSettings();
     } catch (e) {
       setMsg('msgProfile', `Upload-Fehler: ${e}`, false);
@@ -504,34 +355,16 @@
   }
 
   async function discoverSkills() {
-    setMsg('msgProfile', 'Analysiere Lebenslauf & Zielrollen mit Gemini...');
+    setMsg('msgProfile', 'Analysiere Lebenslauf & Zielrollen (lokal pseudonymisiert)...');
     try {
       const res = await fetch('/api/settings/discover-skills', { method: 'POST' });
       const data = await res.json();
-      if (!res.ok) {
-        setMsg('msgProfile', data.detail || 'Skill-Erkennung fehlgeschlagen.', false);
-        return;
-      }
-      setMsg('msgProfile', `✓ ${(data.candidate_skills || []).length} eigene Skills & ${data.total_catalog} Branchen-Skills im Katalog aktiv.`);
+      if (!res.ok) { setMsg('msgProfile', data.detail || 'Skill-Erkennung fehlgeschlagen.', false); return; }
+      setMsg('msgProfile', `${(data.candidate_skills || []).length} eigene Skills & ${data.total_catalog} Branchen-Skills aktiv.`);
       loadAllSettings();
     } catch (e) {
       setMsg('msgProfile', `Fehler: ${e}`, false);
     }
-  }
-
-  function setMsg(id, text, ok = true) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.style.color = ok ? 'var(--emerald)' : 'var(--rose)';
-    el.textContent = text;
-  }
-
-  function toggleSecret(inputId, btn) {
-    const inp = document.getElementById(inputId);
-    if (!inp) return;
-    const isHidden = inp.type === 'password';
-    inp.type = isHidden ? 'text' : 'password';
-    btn.textContent = isHidden ? '🙈' : '👁';
   }
 
   async function browsePath(inputId, mode, title, fileFilter = null, relativeToBewerbung = false) {
@@ -542,21 +375,16 @@
         body: JSON.stringify({ mode, title, file_filter: fileFilter, relative_to_bewerbung: relativeToBewerbung }),
       });
       const data = await res.json();
-      if (res.ok && data.path) {
-        document.getElementById(inputId).value = data.path;
-      }
+      if (res.ok && data.path) document.getElementById(inputId).value = data.path;
     } catch (e) {}
   }
 
   function setSelectValue(el, val) {
     if (!el) return;
     const v = val || '';
-    const exists = Array.from(el.options).some(o => o.value === v);
-    if (v && !exists) {
+    if (v && !Array.from(el.options).some(o => o.value === v)) {
       const opt = document.createElement('option');
-      opt.value = v;
-      opt.textContent = v;
-      el.appendChild(opt);
+      opt.value = v; opt.textContent = v; el.appendChild(opt);
     }
     el.value = v;
   }
@@ -570,9 +398,11 @@
           <span>${p.name || p.id}</span>
         </label>
         <div class="platform-controls">
-          <span class="platform-meta">${p.type === 'rss' ? 'RSS-Feed' : 'Online-Jobbörse'} · max</span>
+          <span class="platform-meta">${p.type === 'rss' ? 'RSS-Feed' : 'Portal'} · max</span>
           <input type="number" class="max-input" data-pmax="${idx}" min="1" max="300" value="${p.max_items || 25}">
-          <button type="button" class="btn-icon" onclick="removePlatform(${idx})" title="Jobbörse entfernen">✕</button>
+          <button type="button" class="btn-action btn-delete" onclick="removePlatform(${idx})" aria-label="Jobbörse entfernen" title="Entfernen">
+            <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-close"/></svg>
+          </button>
         </div>
       </div>
     `).join('');
@@ -583,21 +413,16 @@
     const type = document.getElementById('np_type').value;
     const url = document.getElementById('np_url').value.trim();
     const maxItems = parseInt(document.getElementById('np_max').value, 10) || 25;
-    if (!name || !url) {
-      setMsg('msgScout', 'Bitte Name und URL für die neue Jobbörse angeben.', false);
-      return;
-    }
+    if (!name || !url) { setMsg('msgScout', 'Bitte Name und URL angeben.', false); return; }
     const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `custom_${Date.now()}`;
     const entry = { id, name, enabled: true, type, max_items: maxItems };
-    if (type === 'rss') entry.feed_url = url;
-    else entry.url = url;
-
+    if (type === 'rss') entry.feed_url = url; else entry.url = url;
     rawSources.platforms = rawSources.platforms || [];
     rawSources.platforms.push(entry);
     document.getElementById('np_name').value = '';
     document.getElementById('np_url').value = '';
     renderPlatforms();
-    setMsg('msgScout', '✓ Jobbörse hinzugefügt — zum Übernehmen auf „Speichern“ klicken.');
+    setMsg('msgScout', 'Jobbörse hinzugefügt — zum Übernehmen auf Speichern klicken.');
   }
 
   function removePlatform(idx) {
@@ -617,19 +442,17 @@
       btn.style.display = diag.native_picker_available ? '' : 'none';
     });
 
-    const pdfPillOk = diag.pdflatex_installed || diag.custom_cv_exists;
-    const pdfPillText = diag.pdflatex_installed
-      ? '✓ pdflatex verfügbar (Voll-LaTeX & Hybrid)'
-      : (diag.custom_cv_exists
-          ? '✓ Hybrid-Modus aktiv (eigener CV + Klartext-Anschreiben)'
-          : '⚠ pdflatex fehlt — eigenen CV hochladen oder Docker nutzen');
+    const pdfOk = diag.pdflatex_installed || diag.custom_cv_exists;
+    const pdfText = diag.pdflatex_installed
+      ? 'pdflatex bereit (Voll-LaTeX & Hybrid)'
+      : (diag.custom_cv_exists ? 'Hybrid-Modus aktiv (eigener CV)' : 'pdflatex fehlt — CV hochladen oder Docker');
 
     document.getElementById('diagBar').innerHTML = [
-      `<button type="button" class="diag-pill ${diag.profile_exists ? 'ok' : 'warn'}" onclick="switchTab('profile')">${diag.profile_exists ? '✓ profile.json aktiv' : '⚠ Profil einrichten'}</button>`,
-      `<button type="button" class="diag-pill ${diag.gemini_configured ? 'ok' : 'warn'}" onclick="switchTab('keys')">${diag.gemini_configured ? '✓ Gemini API-Key gesetzt' : '⚠ Gemini API-Key fehlt'}</button>`,
-      `<button type="button" class="diag-pill ${pdfPillOk ? 'ok' : 'warn'}" onclick="switchTab('profile')">${pdfPillText}</button>`,
-      `<span class="diag-pill ok" title="Namen, E-Mails, Telefonnummern, Adressen, Geburtsdaten &amp; IBANs werden vor jedem KI-Aufruf lokal pseudonymisiert und danach lokal wieder eingesetzt.">✓ Lokaler PII-Schutz aktiv</span>`,
-      `<button type="button" class="diag-pill ${diag.mail_bridge_exists ? 'ok' : ''}" onclick="switchTab('mail')">${diag.mail_bridge_exists ? '✓ Thunderbird-Bridge aktiv' : 'ℹ Direkt-IMAP / Mail-Client'}</button>`,
+      `<button type="button" class="diag-pill ${diag.profile_exists ? 'ok' : 'warn'}" onclick="switchTab('profile')">${diag.profile_exists ? 'Profil aktiv' : 'Profil einrichten'}</button>`,
+      `<button type="button" class="diag-pill ${diag.gemini_configured ? 'ok' : 'warn'}" onclick="switchTab('keys')">${diag.gemini_configured ? 'Gemini-Key aktiv' : 'Gemini-Key fehlt'}</button>`,
+      `<button type="button" class="diag-pill ${pdfOk ? 'ok' : 'warn'}" onclick="switchTab('profile')">${pdfText}</button>`,
+      `<span class="diag-pill ok" title="Namen, Kontakte, Adressen, Geburtsdaten und IBANs werden vor jedem KI-Aufruf lokal pseudonymisiert.">Lokaler PII-Schutz aktiv</span>`,
+      `<button type="button" class="diag-pill ${diag.mail_bridge_exists ? 'ok' : ''}" onclick="switchTab('mail')">${diag.mail_bridge_exists ? 'Thunderbird-Bridge aktiv' : 'Direkt-IMAP / Mail-Client'}</button>`,
     ].join('');
 
     const selectFields = new Set(['salutation', 'citizenship', 'work_authorization', 'willing_to_relocate', 'cv_mode']);
@@ -660,21 +483,12 @@
 
   async function saveProfile() {
     const updated = { ...rawProfile };
-    document.querySelectorAll('[id^="p_"]').forEach(el => {
-      updated[el.id.slice(2)] = el.value.trim();
-    });
+    document.querySelectorAll('[id^="p_"]').forEach(el => { updated[el.id.slice(2)] = el.value.trim(); });
     const res = await fetch('/api/settings/profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated),
     });
-    if (res.ok) {
-      rawProfile = updated;
-      setMsg('msgProfile', '✓ Profil gespeichert (sofort aktiv).');
-      loadAllSettings();
-    } else {
-      setMsg('msgProfile', 'Fehler beim Speichern.', false);
-    }
+    if (res.ok) { rawProfile = updated; setMsg('msgProfile', 'Profil gespeichert (sofort aktiv).'); loadAllSettings(); }
+    else setMsg('msgProfile', 'Fehler beim Speichern.', false);
   }
 
   async function saveScout() {
@@ -689,24 +503,14 @@
       platforms: (rawSources.platforms || []).map((p, idx) => {
         const cb = document.querySelector(`[data-pidx="${idx}"]`);
         const mx = document.querySelector(`[data-pmax="${idx}"]`);
-        return {
-          ...p,
-          enabled: cb ? cb.checked : p.enabled !== false,
-          max_items: mx ? (parseInt(mx.value, 10) || p.max_items || 25) : (p.max_items || 25),
-        };
+        return { ...p, enabled: cb ? cb.checked : p.enabled !== false, max_items: mx ? (parseInt(mx.value, 10) || p.max_items || 25) : (p.max_items || 25) };
       }),
     };
     const res = await fetch('/api/settings/scout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated),
     });
-    if (res.ok) {
-      rawSources = updated;
-      setMsg('msgScout', '✓ Scout-Konfiguration gespeichert.');
-    } else {
-      setMsg('msgScout', 'Fehler beim Speichern.', false);
-    }
+    if (res.ok) { rawSources = updated; setMsg('msgScout', 'Scout-Konfiguration gespeichert.'); }
+    else setMsg('msgScout', 'Fehler beim Speichern.', false);
   }
 
   async function saveEnv(msgId) {
@@ -722,23 +526,17 @@
       IMAP_PASSWORD: document.getElementById('e_imap_pw').value,
     };
     const res = await fetch('/api/settings/env', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
-    if (res.ok) {
-      setMsg(msgId, '✓ Gespeichert & live übernommen.');
-      loadAllSettings();
-    } else {
-      setMsg(msgId, 'Fehler beim Speichern.', false);
-    }
+    if (res.ok) { setMsg(msgId, 'Gespeichert & live übernommen.'); loadAllSettings(); }
+    else setMsg(msgId, 'Fehler beim Speichern.', false);
   }
 
   async function testGemini() {
     setMsg('msgKeys', 'Teste Gemini API...');
     const res = await fetch('/api/settings/test-gemini', { method: 'POST' });
     const data = await res.json();
-    if (res.ok) setMsg('msgKeys', `✓ Gemini verbunden (${data.reply})`);
+    if (res.ok) setMsg('msgKeys', `Gemini verbunden (${data.reply})`);
     else setMsg('msgKeys', data.detail || 'Fehler beim Test', false);
   }
 
@@ -746,7 +544,7 @@
     setMsg('msgMail', 'Prüfe Mail-Verbindung...');
     const res = await fetch('/api/settings/test-mail', { method: 'POST' });
     const data = await res.json();
-    if (res.ok) setMsg('msgMail', `✓ Mail-Verbindung aktiv (${data.mode})`);
+    if (res.ok) setMsg('msgMail', `Mail-Verbindung aktiv (${data.mode})`);
     else setMsg('msgMail', data.detail || 'Verbindung fehlgeschlagen', false);
   }
 
