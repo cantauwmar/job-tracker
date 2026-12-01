@@ -1,4 +1,4 @@
-# Job-Tracker (Open Beta v1)
+# CAAT — Centralized Application Automation & Tracking (Open Beta)
 
 Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin & Remote**) — für **alle Branchen**: automatische Stellensuche, branchenübergreifende Skill-Erkennung aus deinem Lebenslauf, KI-Anschreiben, Chrome-Ausfüllhilfe und optionaler Mail-Sync.
 
