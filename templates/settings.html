@@ -60,8 +60,8 @@
 
   <!-- TAB 1: PROFIL -->
   <section id="tab-profile" class="caat-card panel active" role="tabpanel">
-    <h2>Persönliches Profil (<code>harness/profile.json</code>)</h2>
-    <p class="panel-sub">Wird von Chrome-Extension, Anschreiben-Tailoring und Bewerbungs-Generator genutzt (wirkt sofort ohne Neustart).</p>
+    <h2>Persönliches Profil &amp; Master-CV</h2>
+    <p class="panel-sub">Stammdaten für Formular-Autofill, Anschreiben und deinen Lebenslauf.</p>
     <div class="form-grid" id="profileGrid">
       <div class="form-group"><label for="p_name">Vollständiger Name</label><input id="p_name"></div>
       <div class="form-group">
@@ -293,8 +293,8 @@
 
   <!-- TAB 2: SCOUT -->
   <section id="tab-scout" class="caat-card panel" role="tabpanel">
-    <h2>Job-Scout Parameter (<code>harness/sources_config.json</code>)</h2>
-    <p class="panel-sub">Steuert Zielrollen, Limits pro Jobbörse und eigene RSS-/Portal-Quellen.</p>
+    <h2>Job-Scout &amp; Portale</h2>
+    <p class="panel-sub">Zielrollen, Mindestlohn und aktive Jobbörsen für die automatische Stellensuche.</p>
     <div class="form-grid">
       <div class="form-group"><label for="s_min_wage">Mindest-Stundenlohn (€/h)</label><input type="number" step="0.5" id="s_min_wage"></div>
       <div class="form-group"><label for="s_location">Standort-Fokus</label><input id="s_location" placeholder="Berlin oder Remote"></div>
@@ -333,8 +333,8 @@
 
   <!-- TAB 3: API KEYS & PFADE -->
   <section id="tab-keys" class="caat-card panel" role="tabpanel">
-    <h2>API-Keys &amp; Verzeichnisse (<code>.env</code>)</h2>
-    <p class="panel-sub">Schlüssel bleiben standardmäßig verborgen — über das Augen-Symbol kannst du sie im Klartext prüfen.</p>
+    <h2>API-Keys &amp; Verzeichnisse</h2>
+    <p class="panel-sub">Zugangsschlüssel für die KI-Funktionen und lokale Speicherpfade.</p>
     <div class="form-grid">
       <div class="form-group">
         <label for="e_gemini">Gemini API-Key (Standard / Scout / Mail-Sync)</label>
@@ -381,8 +381,8 @@
 
   <!-- TAB 4: MAIL-SYNC -->
   <section id="tab-mail" class="caat-card panel" role="tabpanel">
-    <h2>Mail-Sync &amp; Entwürfe (Thunderbird-Bridge oder Direkt-IMAP)</h2>
-    <p class="panel-sub">Nutze lokal Thunderbird (<code>mail_bridge.py</code>) oder alternativ jedes Standard-IMAP-Postfach mit App-Passwort.</p>
+    <h2>Mail-Sync &amp; Entwürfe</h2>
+    <p class="panel-sub">Optional: Postfach anbinden, um Rückmeldungen automatisch abzugleichen.</p>
     <div class="form-grid">
       <div class="form-group full">
         <label for="e_mail_bridge">Thunderbird-Bridge Skriptpfad (<code>MAIL_BRIDGE_PATH</code>, optional)</label>
