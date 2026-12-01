@@ -30,11 +30,6 @@
           <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-settings"/></svg>
           Einstellungen
         </a>
-
-        <button type="button" class="btn btn-primary" onclick="openModal('addModal', this)">
-          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
-          Neue Bewerbung
-        </button>
       </div>
     </div>
 
@@ -57,11 +52,6 @@
       <button type="button" class="btn btn-secondary header-tool-btn" id="btnSkillRank" onclick="toggleSkillRanking()" aria-expanded="false" aria-controls="skillRankingPanel">
         <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-chart"/></svg>
         Skill-Ranking
-      </button>
-
-      <button type="button" class="btn btn-secondary header-tool-btn" id="btnToggleFilters" onclick="toggleFilterDrawer()" aria-expanded="false" aria-controls="filterDrawer">
-        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-filter"/></svg>
-        Filter
       </button>
     </nav>
   </header>
@@ -117,13 +107,13 @@
         <span>Aktiv in Pipeline</span>
         <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-applied"/></svg>
       </div>
-      <div class="kpi-val accent-applied">{{ stats.applied }}</div>
+      <div class="kpi-val accent-applied" id="kpi-applied">{{ stats.applied }}</div>
     </div>
 
     <div class="caat-card kpi-card">
       <div class="kpi-header">
         <span>Ø Stundenlohn</span>
-        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-calendar"/></svg>
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-euro"/></svg>
       </div>
       <div class="kpi-val">{{ stats.avg_wage }}</div>
     </div>
@@ -131,7 +121,7 @@
     <div class="caat-card kpi-card">
       <div class="kpi-header">
         <span>Top Stundenlohn</span>
-        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-invite"/></svg>
+        <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-trend"/></svg>
       </div>
       <div class="kpi-val accent-invite" id="kpi-max-wage">{{ stats.max_wage }}</div>
     </div>
@@ -223,6 +213,16 @@
             <option value="company_desc">Firma Z–A</option>
           </select>
         </div>
+
+        <button type="button" class="btn btn-secondary" id="btnToggleFilters" onclick="toggleFilterDrawer()" aria-expanded="false" aria-controls="filterDrawer">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-filter"/></svg>
+          Filter
+        </button>
+
+        <button type="button" class="btn btn-primary" onclick="openModal('addModal', this)">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-add"/></svg>
+          Neue Bewerbung
+        </button>
       </div>
 
       <div id="filterDrawer" class="filter-drawer collapsed">
@@ -310,7 +310,8 @@
               {% else %}
                 {% set badge_cls = 'st-draft' %}{% set badge_ico = 'caat-badge-draft' %}
               {% endif %}
-              <tr class="job-row {% if is_applied_plus %}is-applied-plus{% elif app.is_agency %}is-agency{% endif %}"
+              <tr class="job-row {% if is_applied_plus %}is-applied-plus{% elif current_status == 'Absage' %}is-rejected{% elif app.is_agency %}is-agency{% endif %}"
+                  id="row-{{ app.id }}"
                   data-id="{{ app.id }}"
                   data-company="{{ app.company|lower }}"
                   data-company-raw="{{ app.company }}"
@@ -404,10 +405,7 @@
                     </button>
                     <div class="dropdown-menu" role="menu" aria-label="Status wählen">
                       {% for s in statuses %}
-                        <form action="/applications/{{ app.id }}/update-status" method="POST" style="margin:0;">
-                          <input type="hidden" name="new_status" value="{{ s }}">
-                          <button type="submit" class="dropdown-item {% if current_status == s %}is-selected{% endif %}" role="menuitem">{{ s }}</button>
-                        </form>
+                        <button type="button" class="dropdown-item {% if current_status == s %}is-selected{% endif %}" role="menuitem" onclick="updateRowStatus({{ app.id }}, '{{ s }}', this)">{{ s }}</button>
                       {% endfor %}
                     </div>
                   </div>
@@ -419,7 +417,7 @@
                       <button type="button" class="btn-action btn-tailor" title="Anschreiben &amp; Unterlagen generieren"
                               onclick="openTailorPreview('{{ app.id }}', '{{ app.company|replace('\'', '\\\'') }}', '{{ app.position|replace('\'', '\\\'') }}', '{{ (app.job_url or '')|replace('\'', '\\\'') }}', this)">
                         <svg class="caat-icon caat-icon-xs" aria-hidden="true"><use href="#caat-sparkle"/></svg>
-                        Tailor
+                        Bewerben
                       </button>
                     {% endif %}
 
@@ -1185,6 +1183,66 @@
     syncThemeToggleUI();
   }
   syncThemeToggleUI();
+
+  const STATUS_META = {
+    'Beworben':     { cls: 'st-applied',  ico: '#caat-status-applied' },
+    'Erstgespräch': { cls: 'st-invite',   ico: '#caat-status-invite' },
+    'Tech-Interview':{ cls: 'st-invite',  ico: '#caat-status-invite' },
+    'Zusage':       { cls: 'st-applied',  ico: '#caat-status-applied' },
+    'Follow-Up':    { cls: 'st-followup', ico: '#caat-status-followup' },
+    'Absage':       { cls: 'st-rejected', ico: '#caat-status-rejected' },
+    'Entwurf':      { cls: 'st-draft',    ico: '#caat-status-draft' }
+  };
+
+  async function updateRowStatus(appId, newStatus, itemBtn) {
+    closeAllDropdowns();
+    const row = document.getElementById(`row-${appId}`);
+    if (!row) return;
+    const prevStatus = row.getAttribute('data-status') || 'Entwurf';
+    if (prevStatus === newStatus) return;
+
+    const formData = new FormData();
+    formData.append('new_status', newStatus);
+    try {
+      const res = await fetch(`/applications/${appId}/update-status`, { method: 'POST', body: formData });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      row.setAttribute('data-status', newStatus);
+      const isAppliedPlus = ['Beworben', 'Erstgespräch', 'Tech-Interview', 'Zusage'].includes(newStatus);
+      row.classList.toggle('is-applied-plus', isAppliedPlus);
+      row.classList.toggle('is-rejected', newStatus === 'Absage');
+      row.classList.toggle('is-agency', !isAppliedPlus && newStatus !== 'Absage' && row.getAttribute('data-agency') === '1');
+
+      const badge = row.querySelector('.status-badge');
+      const meta = STATUS_META[newStatus] || STATUS_META['Entwurf'];
+      if (badge) {
+        badge.className = `status-badge ${meta.cls}`;
+        badge.setAttribute('aria-label', `Status ändern: ${newStatus}`);
+        const useEl = badge.querySelector('use');
+        if (useEl) useEl.setAttribute('href', meta.ico);
+        const spanEl = badge.querySelector('span');
+        if (spanEl) spanEl.textContent = newStatus;
+      }
+
+      row.querySelectorAll('.status-dd .dropdown-item').forEach(b => {
+        b.classList.toggle('is-selected', b.textContent.trim() === newStatus);
+      });
+
+      const kpiApplied = document.getElementById('kpi-applied');
+      if (kpiApplied) {
+        const activeCount = document.querySelectorAll('tr.job-row').length
+          ? Array.from(document.querySelectorAll('tr.job-row')).filter(r => ['Beworben', 'Erstgespräch', 'Tech-Interview', 'Zusage'].includes(r.getAttribute('data-status'))).length
+          : 0;
+        kpiApplied.textContent = String(activeCount);
+      }
+
+      updateCounts();
+      applyFilters();
+      showToast(`Status auf „${newStatus}“ aktualisiert`, 'success');
+    } catch (err) {
+      showToast(`Status-Update fehlgeschlagen: ${err.message || err}`, 'error');
+    }
+  }
 
   function dismissOnboarding() {
     localStorage.setItem('jt_onboarding_dismissed', '1');

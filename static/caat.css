@@ -29,7 +29,8 @@
   --status-invite-badge: #6E3FD8;
   --status-followup: #6E3FD8;
   --status-draft-bg: #EFE8D6;
-  --row-applied-bg: #F4F9F3;
+  --row-applied-bg: #E2F3E8;
+  --row-rejected-bg: #FCEAEA;
 
   /* Form & Raster */
   --radius-sm: 6px;
@@ -82,7 +83,8 @@
   --status-invite-badge: #6034C4;
   --status-followup: #6034C4;
   --status-draft-bg: #2E2C28;
-  --row-applied-bg: #1C2B23;
+  --row-applied-bg: #1B3527;
+  --row-rejected-bg: #381E1E;
   --icon-cutout: var(--paper);
   color-scheme: dark;
 }
@@ -188,13 +190,14 @@ a { color: inherit; }
 .header-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .header-tool-btn {
-  flex: 1 1 160px;
-  padding: 9px 16px;
+  flex: 1 1 170px;
+  min-height: 38px;
+  padding: 8px 14px;
   justify-content: center;
   white-space: nowrap;
 }
@@ -767,6 +770,9 @@ tr.job-row td:last-child {
 
 tr.job-row.is-applied-plus td {
   background: var(--row-applied-bg);
+}
+tr.job-row.is-rejected td {
+  background: var(--row-rejected-bg);
 }
 tr.job-row.is-agency {
   opacity: 0.78;
