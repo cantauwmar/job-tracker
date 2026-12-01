@@ -129,9 +129,9 @@ def load_config() -> dict:
     default_config = {
         "settings": {
             "min_hourly_wage": 16.5,
-            "target_roles": "Informatik, Softwareentwicklung, Web Development, Data Science / Engineering, QA / Testing, IT-Support",
+            "target_roles": "Sachbearbeitung, Projektmanagement, Softwareentwicklung, Marketing, Fachkraft",
             "forbidden_fields": "Germanistik, Jura, Medizin, Pflege, Call Center, Telesales, Rezeption",
-            "location": "Berlin oder Remote"
+            "location": "Deutschlandweit"
         },
         "platforms": []
     }
@@ -372,8 +372,10 @@ def fetch_worker_xing(platform_cfg: dict) -> List[dict]:
     return items
 
 def fetch_worker_stellenwerk(platform_cfg: dict) -> List[dict]:
-    """Scrapt studentische Stellen von Stellenwerk Berlin inkl. Abruf der Detailseiten"""
+    """Scrapt studentische Stellen von Stellenwerk (bundesweite Hochschulportale) inkl. Detailseiten"""
     url = platform_cfg.get("url", "https://www.stellenwerk.de/berlin")
+    city_slug = (platform_cfg.get("city_slug") or url.rstrip("/").split("/")[-1] or "berlin").strip("/")
+    prefix = f"/{city_slug}/"
     max_items = platform_cfg.get("max_items", 25)
     fetch_details = platform_cfg.get("fetch_details", True)
     items = []
@@ -384,7 +386,7 @@ def fetch_worker_stellenwerk(platform_cfg: dict) -> List[dict]:
             candidate_links = []
             for a in soup.find_all("a", href=True):
                 href = a["href"]
-                if href.startswith("/berlin/") and not href.startswith("/berlin/events") and href != "/berlin/":
+                if href.startswith(prefix) and not href.startswith(f"{prefix}events") and href != prefix:
                     candidate_links.append((href, a.get_text(separator=" | ", strip=True)))
 
             for href, summary_text in candidate_links[:max_items]:

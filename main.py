@@ -1106,6 +1106,35 @@ def save_scout_settings(payload: dict = Body(...)):
     return {"status": "ok"}
 
 
+@app.post("/api/settings/scout/auto-configure")
+def auto_configure_scout_portals(payload: dict = Body(default=None)):
+    import json
+    from harness.portal_discovery import discover_portals_with_gemini
+
+    sources_path = get_sources_path()
+    current = {}
+    if os.path.isfile(sources_path):
+        try:
+            with open(sources_path, "r", encoding="utf-8") as f:
+                current = json.load(f)
+        except Exception:
+            current = {}
+
+    cur_settings = current.get("settings") or {}
+    req_roles = (payload or {}).get("target_roles") if isinstance(payload, dict) else None
+    req_loc = (payload or {}).get("location") if isinstance(payload, dict) else None
+    target_roles = str(req_roles if req_roles is not None else cur_settings.get("target_roles", "")).strip()
+    location = str(req_loc if req_loc is not None else cur_settings.get("location", "Deutschlandweit")).strip()
+
+    platforms = discover_portals_with_gemini(target_roles=target_roles, location=location)
+    cur_settings["target_roles"] = target_roles
+    cur_settings["location"] = location
+    updated = {"settings": cur_settings, "platforms": platforms}
+    with open(sources_path, "w", encoding="utf-8") as f:
+        json.dump(updated, f, indent=2, ensure_ascii=False)
+    return {"status": "ok", "platforms": platforms, "count": len(platforms)}
+
+
 @app.post("/api/settings/env")
 def save_env_settings(payload: dict = Body(...)):
     import re as _re

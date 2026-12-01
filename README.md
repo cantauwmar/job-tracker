@@ -1,6 +1,6 @@
 # CAAT — Centralized Application Automation & Tracking (Open Beta)
 
-Dein persönlicher, lokaler Bewerbungs-Assistent (vorkonfiguriert für **Berlin & Remote**) — für **alle Branchen**: automatische Stellensuche, branchenübergreifende Skill-Erkennung aus deinem Lebenslauf, KI-Anschreiben, Chrome-Ausfüllhilfe und optionaler Mail-Sync.
+Dein persönlicher, lokaler Bewerbungs-Assistent (**deutschlandweit** & **für alle Branchen**): automatische Stellensuche, branchenübergreifende Skill-Erkennung aus deinem Lebenslauf, Master-CV Baukasten, KI-Anschreiben, Chrome-Ausfüllhilfe und optionaler Mail-Sync.
 
 ![Dashboard mit Beispiel-Stellen, Eignungs-Scores und Skill-Badges](docs/screenshots/06_dashboard_filled.png)
 
@@ -94,17 +94,18 @@ Du hast zwei komfortable Wege, deinen Lebenslauf einzurichten:
 
 ---
 
-## Schritt 4: Job-Scout & Berliner Jobbörsen anpassen
+## Schritt 4: Job-Scout & deutschlandweite Jobbörsen anpassen
 
-Wechsle in den Tab **„🔍 Job-Scout & Portale“** (`http://127.0.0.1:8000/settings#scout`).
+Wechsle in den Tab **„Job-Scout & Portale“** (`http://127.0.0.1:8000/settings#scout`).
 
-Alle **8 Berliner & Remote-Portale** sind bereits vorkonfiguriert und aktiviert:
+Die wichtigsten deutschlandweiten Portale (StepStone, XING, Arbeitnow, Stellenwerk, StudentJob) sind bereits vorkonfiguriert:
 
-![Einstellungen: Tab Job-Scout und aktivierte Berliner Jobbörsen](docs/screenshots/04_settings_scout_portals.png)
+![Einstellungen: Tab Job-Scout und deutschlandweite Portale](docs/screenshots/04_settings_scout_portals.png)
 
-- Passe **Mindest-Stundenlohn**, **Standort-Fokus** (`Berlin oder Remote`), **Gesuchte Zielrollen** (z. B. deine Wunschberufe) und **Ausschluss-Bereiche** an.
+- Passe **Mindest-Stundenlohn**, **Standort-Fokus** (z. B. `Deutschlandweit`, `Hamburg`, `München` oder `Remote`), **Gesuchte Zielrollen** (z. B. deine Wunschberufe) und **Ausschluss-Bereiche** an.
+- Klicke auf **„Portale passend zu Position & Standort wählen“** — die KI wählt automatisch die Top 5–7 Portale für deine Rolle und Region aus und setzt passende Abruf-Limits je nach Priorität.
 - Klicke auf **„Scout-Konfiguration speichern“**.
-- Zurück auf dem Dashboard einfach oben auf **„Scout starten“** klicken — nach wenigen Momenten füllt sich deine Liste mit passenden Stellen, Eignungs-Scores und Skill-Badges!
+- Zurück auf dem Dashboard einfach oben auf **„Job-Scout starten“** klicken — nach wenigen Momenten füllt sich deine Liste mit passenden Stellen, Eignungs-Scores und Skill-Badges!
 
 ---
 

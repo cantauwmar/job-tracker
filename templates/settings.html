@@ -297,12 +297,18 @@
     <p class="panel-sub">Zielrollen, Mindestlohn und aktive Jobbörsen für die automatische Stellensuche.</p>
     <div class="form-grid">
       <div class="form-group"><label for="s_min_wage">Mindest-Stundenlohn (€/h)</label><input type="number" step="0.5" id="s_min_wage"></div>
-      <div class="form-group"><label for="s_location">Standort-Fokus</label><input id="s_location" placeholder="Berlin oder Remote"></div>
-      <div class="form-group full"><label for="s_target_roles">Gesuchte Zielrollen &amp; Schwerpunkte</label><textarea id="s_target_roles" rows="2"></textarea></div>
+      <div class="form-group"><label for="s_location">Standort-Fokus</label><input id="s_location" placeholder="z.B. Deutschlandweit, Hamburg, München oder Remote"></div>
+      <div class="form-group full"><label for="s_target_roles">Gesuchte Zielrollen &amp; Schwerpunkte</label><textarea id="s_target_roles" rows="2" placeholder="z.B. Pflegefachkraft, Sachbearbeitung, Werkstudent Marketing oder Python-Entwicklung"></textarea></div>
       <div class="form-group full"><label for="s_forbidden">Ausschluss-Bereiche</label><textarea id="s_forbidden" rows="2"></textarea></div>
     </div>
     <div style="margin-top:16px;">
-      <div class="section-kicker">AKTIVIERTE JOBBÖRSEN &amp; LIMIT</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+        <div class="section-kicker" style="margin:0;">AKTIVIERTE JOBBÖRSEN &amp; PRIORITÄT</div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnAutoPortals" onclick="autoConfigurePortals()">
+          <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-sparkle"/></svg>
+          Portale passend zu Position &amp; Standort wählen
+        </button>
+      </div>
       <div class="platform-list" id="platformsList"></div>
 
       <div class="add-platform-box">
@@ -870,6 +876,33 @@
     });
     if (res.ok) { rawProfile = updated; setMsg('msgProfile', 'Profil & Lebenslauf gespeichert (sofort aktiv).'); loadAllSettings(); }
     else setMsg('msgProfile', 'Fehler beim Speichern.', false);
+  }
+
+  async function autoConfigurePortals() {
+    const btn = document.getElementById('btnAutoPortals');
+    if (btn) btn.disabled = true;
+    setMsg('msgScout', 'Suche passende Jobportale & Limits für Position und Standort...');
+    try {
+      const target_roles = document.getElementById('s_target_roles').value.trim();
+      const location = document.getElementById('s_location').value.trim() || 'Deutschlandweit';
+      const res = await fetch('/api/settings/scout/auto-configure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_roles, location }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        rawSources.platforms = data.platforms || [];
+        renderPlatforms();
+        setMsg('msgScout', `${data.count || 0} passende Portale priorisiert & gespeichert.`);
+      } else {
+        setMsg('msgScout', data.detail || 'Automatische Portal-Auswahl fehlgeschlagen.', false);
+      }
+    } catch (e) {
+      setMsg('msgScout', `Fehler: ${e}`, false);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function saveScout() {

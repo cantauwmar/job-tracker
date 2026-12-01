@@ -169,6 +169,34 @@ class TestCvBuilder(unittest.TestCase):
         self.assertIn("Fachlagerist", r_html.text)
         self.assertIn("Staplerschein", r_html.text)
 
+    def test_portal_discovery_fallback_and_gemini_priority_limits(self):
+        from harness.portal_discovery import build_fallback_platforms, discover_portals_with_gemini
+
+        fb = build_fallback_platforms("Pflegefachkraft", "München")
+        self.assertGreaterEqual(len(fb), 3)
+        step = next(p for p in fb if p["type"] == "stepstone")
+        self.assertIn("in-muenchen", step["search_url"])
+        self.assertEqual(step["max_items"], 65)
+
+        fake_resp = MagicMock()
+        fake_resp.text = json.dumps({
+            "platforms": [
+                {"platform_family": "stepstone", "role_query": "Pflegefachkraft", "priority": 1, "reason": "Top Pflege-Abdeckung"},
+                {"platform_family": "xing", "role_query": "Pflegefachkraft", "priority": 2, "reason": "DACH Netzwerk"},
+                {"platform_family": "arbeitnow", "role_query": "Pflegefachkraft", "priority": 3, "reason": "API"},
+                {"platform_family": "studentjob", "role_query": "Pflegehelfer", "priority": 3, "reason": "Teilzeit"},
+            ]
+        })
+        fake_client = MagicMock()
+        fake_client.models.generate_content.return_value = fake_resp
+        with patch("google.genai.Client", return_value=fake_client):
+            res = discover_portals_with_gemini("Pflegefachkraft", "Hamburg", api_key="fake-key")
+        self.assertEqual(len(res), 4)
+        self.assertEqual(res[0]["max_items"], 65)
+        self.assertEqual(res[1]["max_items"], 35)
+        self.assertEqual(res[2]["max_items"], 20)
+        self.assertIn("in-hamburg", res[0]["search_url"])
+
 
 if __name__ == "__main__":
     unittest.main()
