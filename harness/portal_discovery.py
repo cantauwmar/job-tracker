@@ -26,7 +26,8 @@ def _extract_role_queries(target_roles: str, max_queries: int = 3) -> List[str]:
     raw = (target_roles or "").strip()
     if not raw:
         return ["Fachkraft"]
-    parts = [re.sub(r"\([^)]*\)", "", p).strip() for p in re.split(r"[,;\n]+", raw)]
+    cleaned = re.sub(r"\([^)]*\)", "", raw)
+    parts = [p.strip() for p in re.split(r"[,;\n]+", cleaned)]
     queries: List[str] = []
     is_student_ctx = any(k in raw.lower() for k in ("werkstudent", "bachelor", "student", "informatik"))
     for p in parts:
