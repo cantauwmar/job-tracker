@@ -19,14 +19,33 @@ def _slugify_de(text: str) -> str:
     return s
 
 
-def _extract_primary_role(target_roles: str) -> str:
+GENERIC_DEGREE_TOKENS = {"bachelor", "master", "studium", "student", "diplom"}
+
+
+def _extract_role_queries(target_roles: str, max_queries: int = 3) -> List[str]:
     raw = (target_roles or "").strip()
     if not raw:
-        return "Fachkraft"
-    first = re.split(r"[,;\n]+", raw)[0].strip()
-    # Klammerzusätze entfernen, damit Such-URLs sauber bleiben
-    first = re.sub(r"\([^)]*\)", "", first).strip()
-    return first[:60] or "Fachkraft"
+        return ["Fachkraft"]
+    parts = [re.sub(r"\([^)]*\)", "", p).strip() for p in re.split(r"[,;\n]+", raw)]
+    queries: List[str] = []
+    is_student_ctx = any(k in raw.lower() for k in ("werkstudent", "bachelor", "student", "informatik"))
+    for p in parts:
+        if not p or p.lower() in GENERIC_DEGREE_TOKENS:
+            continue
+        q = p.split("/")[0].strip()[:50]
+        if not q or q.lower() in GENERIC_DEGREE_TOKENS:
+            continue
+        if is_student_ctx and "werkstudent" not in q.lower() and len(q.split()) <= 2:
+            q = f"Werkstudent {q}"
+        if q not in queries:
+            queries.append(q)
+        if len(queries) >= max_queries:
+            break
+    return queries or ["Fachkraft"]
+
+
+def _extract_primary_role(target_roles: str) -> str:
+    return _extract_role_queries(target_roles, max_queries=1)[0]
 
 
 def _extract_city(location: str) -> str:
@@ -83,19 +102,26 @@ def _build_platform_entry(rec: PortalRecommendation, city: str) -> Optional[Dict
     loc_label = city_clean or "Deutschlandweit"
 
     if fam == "stepstone":
-        search_url = (
-            f"https://www.stepstone.de/jobs/{role_slug}/in-{city_slug}"
+        queries = [role]
+        extra = getattr(rec, "extra_queries", None) or []
+        for q in extra:
+            if q not in queries:
+                queries.append(q)
+        search_urls = [
+            f"https://www.stepstone.de/jobs/{_slugify_de(q) or 'jobs'}/in-{city_slug}"
             if city_slug
-            else f"https://www.stepstone.de/jobs/{role_slug}"
-        )
+            else f"https://www.stepstone.de/jobs/{_slugify_de(q) or 'jobs'}"
+            for q in queries[:3]
+        ]
         return {
             "id": f"stepstone_{city_slug or 'de'}",
             "name": f"StepStone ({role} · {loc_label})",
             "enabled": True,
             "type": "stepstone",
-            "search_url": search_url,
-            "pages": pages,
-            "max_items": max_items,
+            "search_url": search_urls[0],
+            "search_urls": search_urls,
+            "pages": max(pages, 4),
+            "max_items": max(max_items, 100),
             "priority": rec.priority,
             "reason": rec.reason,
         }

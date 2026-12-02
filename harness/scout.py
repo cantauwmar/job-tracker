@@ -289,13 +289,15 @@ def notify(title: str, message: str):
 # 6. Plattform-spezifische Worker
 
 def fetch_worker_stepstone(platform_cfg: dict) -> List[dict]:
-    """Scrapt Werkstudent Informatik Stellen von StepStone mit Multi-Page-Support"""
-    base_url = platform_cfg.get("search_url", "https://www.stepstone.de/jobs/werkstudent-informatik/in-berlin")
-    pages = platform_cfg.get("pages", 3)
-    max_items = platform_cfg.get("max_items", 75)
+    """Scrapt Stellen von StepStone mit Multi-Query- und Multi-Page-Support"""
+    urls = platform_cfg.get("search_urls") or [platform_cfg.get("search_url", "https://www.stepstone.de/jobs/werkstudent-informatik/in-berlin")]
+    pages = platform_cfg.get("pages", 4)
+    max_items = platform_cfg.get("max_items", 100)
     items = []
-    print(f"Worker StepStone scannt {pages} Suchseiten...")
-    for p in range(1, pages + 1):
+    seen_hrefs = set()
+    print(f"Worker StepStone scannt {len(urls)} Suche(n) à {pages} Seiten...")
+    for base_url in urls:
+      for p in range(1, pages + 1):
         url = f"{base_url}?page={p}"
         try:
             r = requests.get(url, headers=HEADERS, timeout=10)
@@ -314,6 +316,9 @@ def fetch_worker_stepstone(platform_cfg: dict) -> List[dict]:
                 href = link_tag["href"]
                 if href.startswith("/"):
                     href = "https://www.stepstone.de" + href
+                if href in seen_hrefs:
+                    continue
+                seen_hrefs.add(href)
                 title = link_tag.get_text(strip=True)
                 snippet = a.get_text(separator=" | ", strip=True)
 
@@ -348,11 +353,13 @@ def fetch_worker_stepstone(platform_cfg: dict) -> List[dict]:
     return items
 
 def fetch_worker_xing(platform_cfg: dict) -> List[dict]:
-    """Scrapt Werkstudent Informatik Stellen direkt von Xing"""
-    url = platform_cfg.get("search_url", "https://www.xing.com/jobs/search?keywords=Werkstudent%20Informatik&location=Berlin")
-    max_items = platform_cfg.get("max_items", 40)
+    """Scrapt Stellen direkt von Xing (mit Multi-Query-Support)"""
+    urls = platform_cfg.get("search_urls") or [platform_cfg.get("search_url", "https://www.xing.com/jobs/search?keywords=Werkstudent%20Informatik&location=Berlin")]
+    max_items = platform_cfg.get("max_items", 60)
     items = []
+    seen_hrefs = set()
     try:
+      for url in urls:
         r = requests.get(url, headers=HEADERS, timeout=10)
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
@@ -363,6 +370,9 @@ def fetch_worker_xing(platform_cfg: dict) -> List[dict]:
                 href = l["href"]
                 if href.startswith("/"):
                     href = "https://www.xing.com" + href
+                if href in seen_hrefs:
+                    continue
+                seen_hrefs.add(href)
                 text = a.get_text(separator=" | ", strip=True)
                 title = l.get_text(strip=True) or text.split("|")[0].strip()
                 items.append({
@@ -372,7 +382,7 @@ def fetch_worker_xing(platform_cfg: dict) -> List[dict]:
                     "source": platform_cfg.get("name", "Xing")
                 })
                 if len(items) >= max_items:
-                    break
+                    return items
     except Exception as e:
         print(f"Fehler bei Xing Worker: {e}")
     return items
@@ -445,11 +455,12 @@ def fetch_worker_studentjob(platform_cfg: dict) -> List[dict]:
     return items[:max_items]
 
 def fetch_worker_arbeitnow(platform_cfg: dict) -> List[dict]:
-    """Fragt die offizielle JSON API von Arbeitnow ab mit Multi-Page & Volltext-Extraktion"""
+    """Fragt die offizielle JSON API von Arbeitnow ab mit Multi-Page & präzisem Vorfilter"""
     api_url = platform_cfg.get("api_url", "https://www.arbeitnow.com/api/job-board-api")
-    pages = platform_cfg.get("pages", 3)
+    pages = platform_cfg.get("pages", 5)
     max_items = platform_cfg.get("max_items", 60)
-    keywords = [k.lower() for k in platform_cfg.get("keywords", ["berlin", "werkstudent", "student"])]
+    keywords = [k.lower() for k in platform_cfg.get("keywords", ["werkstudent", "working student", "student", "software", "developer", "data", "python", "informatik"])]
+    loc_filter = (platform_cfg.get("location_filter") or "").strip().lower()
     items = []
     try:
         for p in range(1, pages + 1):
@@ -463,17 +474,20 @@ def fetch_worker_arbeitnow(platform_cfg: dict) -> List[dict]:
                 title = (j.get("title") or "").lower()
                 tags = [t.lower() for t in (j.get("tags") or [])]
                 job_types = [jt.lower() for jt in (j.get("job_types") or [])]
+                is_remote_job = bool(j.get("remote")) or "remote" in loc
 
-                # Strikter Vorab-Filter: Senior/Medior/Berufserfahrene Stellen ohne Studentenbezug überspringen
-                is_student_role = any(k in title for k in ["werkstudent", "student", "working student", "intern", "praktik", "junior", "trainee"])
+                # Strikter Vorab-Filter: Senior/Vollzeit ohne Studentenbezug überspringen
+                is_student_role = any(k in title for k in ["werkstudent", "student", "working student", "intern", "praktik", "junior", "trainee"]) or any("student" in jt for jt in job_types)
                 is_senior_role = any(s in title for s in ["senior", "lead", "principal", "director", "head of", "medior"]) or "berufserfahren" in job_types
                 if is_senior_role and not is_student_role:
                     continue
+                if "full time" in job_types and not is_student_role:
+                    continue
 
                 matches_kw = any(k in title or any(k in t for t in tags) for k in keywords)
-                matches_loc = "berlin" in loc or "remote" in loc
+                matches_loc = (not loc_filter) or (loc_filter in loc) or is_remote_job
 
-                if matches_kw or matches_loc:
+                if matches_kw and matches_loc:
                     company = j.get("company_name", "")
                     loc_val = j.get("location", "")
                     tags_str = ", ".join(j.get("tags") or [])
@@ -801,10 +815,10 @@ def main():
         if url and url in seen_urls:
             continue
 
-        # Stufe 1b Filter: Grober Vorab-Check auf den Titel gegen Duplikate
-        norm_title = normalize_text(title)
-        if any(norm_title and norm_title in sig for sig in seen_signatures):
-            print(f"Überspringe Portal-Duplikat: {title[:50]}...")
+        # Stufe 1b Filter: Exakte Firma+Titel Signatur prüfen (keine blinden Titel-Substrings über fremde Firmen)
+        raw_company = (job.get("company") or "").strip()
+        if raw_company and create_job_signature(raw_company, title) in seen_signatures:
+            print(f"Überspringe Portal-Duplikat: {raw_company} - {title[:50]}...")
             if url:
                 seen_urls.add(url)
             continue

@@ -176,7 +176,7 @@ class TestCvBuilder(unittest.TestCase):
         self.assertGreaterEqual(len(fb), 5)
         step = next(p for p in fb if p["type"] == "stepstone")
         self.assertIn("in-muenchen", step["search_url"])
-        self.assertEqual(step["max_items"], 80)
+        self.assertEqual(step["max_items"], 100)
 
         fake_resp = MagicMock()
         fake_resp.text = json.dumps({
@@ -192,10 +192,25 @@ class TestCvBuilder(unittest.TestCase):
         with patch("google.genai.Client", return_value=fake_client):
             res = discover_portals_with_gemini("Pflegefachkraft", "Hamburg", api_key="fake-key")
         self.assertGreaterEqual(len(res), 5)
-        self.assertEqual(res[0]["max_items"], 80)
+        self.assertEqual(res[0]["max_items"], 100)
         self.assertEqual(res[1]["max_items"], 50)
         self.assertEqual(res[2]["max_items"], 30)
         self.assertIn("in-hamburg", res[0]["search_url"])
+
+    def test_updater_protects_user_data_and_checks_paths(self):
+        from harness.updater import _is_updatable_path
+
+        self.assertTrue(_is_updatable_path("main.py"))
+        self.assertTrue(_is_updatable_path("harness/scout.py"))
+        self.assertTrue(_is_updatable_path("templates/index.html"))
+        self.assertTrue(_is_updatable_path("chrome_extension/popup.js"))
+        self.assertFalse(_is_updatable_path("applications.db"))
+        self.assertFalse(_is_updatable_path(".env"))
+        self.assertFalse(_is_updatable_path("harness/profile.json"))
+        self.assertFalse(_is_updatable_path("harness/sources_config.json"))
+        self.assertFalse(_is_updatable_path("harness/seen_jobs.json"))
+        self.assertFalse(_is_updatable_path("uploads/cv.pdf"))
+        self.assertFalse(_is_updatable_path("output/1/cover.pdf"))
 
 
 if __name__ == "__main__":

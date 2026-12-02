@@ -38,6 +38,15 @@
   <div class="diag-bar" id="diagBar">
     <span class="diag-pill">Lade Systemstatus...</span>
   </div>
+  <div id="updateBanner" class="caat-card" style="display:none; padding:12px 16px; margin-bottom:14px; border-color:var(--accent); background:rgb(242 169 0 / 0.12);">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+      <div>
+        <strong id="updateBannerTitle">Neues CAAT-Update verfügbar</strong>
+        <div class="field-hint" id="updateBannerSub">Bewerbungen, Einstellungen und API-Keys bleiben vollständig erhalten.</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="btnApplyUpdate" onclick="applyAppUpdate()">Jetzt updaten</button>
+    </div>
+  </div>
 
   <div class="tabs" role="tablist" aria-label="Einstellungsbereiche">
     <button type="button" class="tab-btn active" role="tab" aria-selected="true" onclick="switchTab('profile', this)">
@@ -606,6 +615,43 @@
     await loadCvPresets();
     hydrateCvStationsFromProfile(rawProfile);
     applyPresetUI();
+    checkAppUpdate();
+  }
+
+  async function checkAppUpdate() {
+    try {
+      const res = await fetch('/api/update/check');
+      const d = await res.json();
+      const banner = document.getElementById('updateBanner');
+      if (banner && d.ok && d.update_available) {
+        banner.style.display = 'block';
+        const title = document.getElementById('updateBannerTitle');
+        const sub = document.getElementById('updateBannerSub');
+        if (title) title.textContent = `Update verfügbar (${d.local_short} → ${d.remote_short})`;
+        if (sub && d.remote_message) sub.textContent = `Änderung: „${d.remote_message}“ — Bewerbungen, Profil & API-Keys bleiben erhalten.`;
+      }
+    } catch (e) {}
+  }
+
+  async function applyAppUpdate() {
+    const btn = document.getElementById('btnApplyUpdate');
+    const sub = document.getElementById('updateBannerSub');
+    if (btn) { btn.disabled = true; btn.textContent = 'Installiere Update...'; }
+    try {
+      const res = await fetch('/api/update/apply', { method: 'POST' });
+      const d = await res.json();
+      if (res.ok) {
+        if (sub) sub.textContent = `Update (${d.new_version}, ${d.updated_files} Dateien) installiert! Bitte das Startfenster schließen und CAAT neu starten.`;
+        if (btn) btn.textContent = 'Installiert (Neustart nötig)';
+      } else {
+        if (sub) sub.textContent = d.detail || 'Update fehlgeschlagen.';
+        if (btn) { btn.disabled = false; btn.textContent = 'Erneut versuchen'; }
+      }
+    } catch (e) {
+      if (sub) sub.textContent = `Fehler: ${e}`;
+      if (btn) { btn.disabled = false; btn.textContent = 'Erneut versuchen'; }
+    }
+  }
 
     const st = rawSources.settings || {};
     document.getElementById('s_min_wage').value = st.min_hourly_wage ?? 16.5;

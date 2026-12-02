@@ -26,7 +26,7 @@
           <span id="themeToggleLabel">Dark Mode</span>
         </button>
 
-        <a href="/settings" class="btn btn-secondary {% if not profile_configured or not gemini_configured %}needs-setup{% endif %}">
+        <a href="/settings" id="btnSettingsLink" class="btn btn-secondary {% if not profile_configured or not gemini_configured %}needs-setup{% endif %}">
           <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-settings"/></svg>
           Einstellungen
         </a>
@@ -1206,6 +1206,23 @@
     syncThemeToggleUI();
   }
   syncThemeToggleUI();
+
+  fetch('/api/update/check')
+    .then(r => (r.ok ? r.json() : null))
+    .then(d => {
+      if (d && d.ok && d.update_available) {
+        const link = document.getElementById('btnSettingsLink');
+        if (link) {
+          link.classList.add('needs-setup');
+          link.title = `Update verfügbar (${d.remote_short}) — in Einstellungen installieren`;
+          const span = document.createElement('span');
+          span.textContent = 'Update';
+          span.style.cssText = 'font-family:var(--font-mono);font-size:10px;padding:1px 5px;border-radius:999px;background:var(--accent);color:var(--ink-on-accent);margin-left:2px;';
+          link.appendChild(span);
+        }
+      }
+    })
+    .catch(() => {});
 
   const STATUS_META = {
     'Beworben':     { cls: 'st-applied',  ico: '#caat-status-applied' },

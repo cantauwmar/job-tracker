@@ -1283,3 +1283,18 @@ def test_mail_settings():
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"IMAP-Verbindung fehlgeschlagen: {e}")
+
+
+@app.get("/api/update/check")
+def check_update_endpoint():
+    from harness.updater import check_for_updates
+    return check_for_updates()
+
+
+@app.post("/api/update/apply")
+def apply_update_endpoint():
+    from harness.updater import apply_update
+    try:
+        return apply_update()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Update fehlgeschlagen: {e}")
