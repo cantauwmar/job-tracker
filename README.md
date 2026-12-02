@@ -2,6 +2,19 @@
 
 Dein persönlicher, lokaler Bewerbungs-Assistent (**deutschlandweit** & **für alle Branchen**): automatische Stellensuche, branchenübergreifende Skill-Erkennung aus deinem Lebenslauf, Master-CV Baukasten, KI-Anschreiben, Chrome-Ausfüllhilfe und optionaler Mail-Sync.
 
+> **Neu — 1-Klick In-App-Updater (kein Datenverlust mehr bei Updates):**
+> Ab dieser Version besitzt CAAT einen eingebauten **1-Klick-Updater** unter **Einstellungen** (*„Update verfügbar → Jetzt updaten“*), der künftig automatisch nur die Programmdateien aktualisiert und deine Bewerbungen, Einstellungen und API-Keys unberührt lässt.
+>
+> **Falls du bereits eine ältere Beta-Version nutzt (einmaliger Umstieg ohne Datenverlust):**
+> 1. Beende das laufende Startfenster (schwarzes Terminal-Fenster schließen).
+> 2. Lade hier das aktuelle ZIP herunter (`<> Code` → `Download ZIP`) und entpacke es in einen **neuen Ordner**.
+> 3. Kopiere diese Dateien/Ordner aus deinem **alten** Ordner in den **neuen** Ordner (vorhandene gleichnamige Dateien einfach überschreiben):
+>    - `applications.db` *(deine komplette Bewerbungs-Datenbank)*
+>    - `.env` *(dein Gemini-API-Key & ggf. Mail-Zugangsdaten)*
+>    - `harness/profile.json` und `harness/sources_config.json` *(dein Profil, Lebenslauf & Portal-Einstellungen)*
+>    - die Ordner `uploads/` und `output/` *(falls vorhanden: hochgeladene PDFs, Foto & generierte Anschreiben)*
+> 4. Starte CAAT im neuen Ordner per Doppelklick auf **`Job-Tracker starten.bat`** (bzw. `.command`). Alle zukünftigen Updates installierst du danach direkt mit 1 Klick in den **Einstellungen**!
+
 ![Dashboard mit Beispiel-Stellen, Eignungs-Scores und Skill-Badges](docs/screenshots/06_dashboard_filled.png)
 
 > **Datenschutz & kommerzieller Einsatz:**
