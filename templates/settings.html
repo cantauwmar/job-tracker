@@ -616,6 +616,23 @@
     hydrateCvStationsFromProfile(rawProfile);
     applyPresetUI();
     checkAppUpdate();
+
+    const st = rawSources.settings || {};
+    document.getElementById('s_min_wage').value = st.min_hourly_wage ?? 16.5;
+    document.getElementById('s_location').value = st.location || '';
+    document.getElementById('s_target_roles').value = st.target_roles || '';
+    document.getElementById('s_forbidden').value = st.forbidden_fields || '';
+    renderPlatforms();
+
+    document.getElementById('e_gemini').value = env.GEMINI_API_KEY || '';
+    document.getElementById('e_gemini_pro').value = env.GEMINI_PRO_API_KEY || '';
+    document.getElementById('e_bew_dir').value = env.BEWERBUNG_DIR || '';
+    document.getElementById('e_out_dir').value = env.TAILOR_OUTPUT_DIR || '';
+    document.getElementById('e_mail_bridge').value = env.MAIL_BRIDGE_PATH || '';
+    document.getElementById('e_imap_host').value = env.IMAP_HOST || '';
+    document.getElementById('e_imap_port').value = env.IMAP_PORT || '993';
+    document.getElementById('e_imap_user').value = env.IMAP_USER || '';
+    document.getElementById('e_imap_pw').value = env.IMAP_PASSWORD || '';
   }
 
   async function checkAppUpdate() {
@@ -651,24 +668,6 @@
       if (sub) sub.textContent = `Fehler: ${e}`;
       if (btn) { btn.disabled = false; btn.textContent = 'Erneut versuchen'; }
     }
-  }
-
-    const st = rawSources.settings || {};
-    document.getElementById('s_min_wage').value = st.min_hourly_wage ?? 16.5;
-    document.getElementById('s_location').value = st.location || '';
-    document.getElementById('s_target_roles').value = st.target_roles || '';
-    document.getElementById('s_forbidden').value = st.forbidden_fields || '';
-    renderPlatforms();
-
-    document.getElementById('e_gemini').value = env.GEMINI_API_KEY || '';
-    document.getElementById('e_gemini_pro').value = env.GEMINI_PRO_API_KEY || '';
-    document.getElementById('e_bew_dir').value = env.BEWERBUNG_DIR || '';
-    document.getElementById('e_out_dir').value = env.TAILOR_OUTPUT_DIR || '';
-    document.getElementById('e_mail_bridge').value = env.MAIL_BRIDGE_PATH || '';
-    document.getElementById('e_imap_host').value = env.IMAP_HOST || '';
-    document.getElementById('e_imap_port').value = env.IMAP_PORT || '993';
-    document.getElementById('e_imap_user').value = env.IMAP_USER || '';
-    document.getElementById('e_imap_pw').value = env.IMAP_PASSWORD || '';
   }
 
   let cvPresets = {};
