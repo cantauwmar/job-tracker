@@ -1,5 +1,7 @@
 # CAAT — Centralized Application Automation & Tracking (Open Beta)
 
+![Dashboard mit Beispiel-Stellen, Eignungs-Scores und Skill-Badges](docs/screenshots/06_dashboard_filled.png)
+
 Dein persönlicher, lokaler Bewerbungs-Assistent (**deutschlandweit** & **für alle Branchen**): automatische Stellensuche, branchenübergreifende Skill-Erkennung aus deinem Lebenslauf, Master-CV Baukasten, KI-Anschreiben, Chrome-Ausfüllhilfe und optionaler Mail-Sync.
 
 > **Neu — 1-Klick In-App-Updater (kein Datenverlust mehr bei Updates):**
@@ -14,8 +16,6 @@ Dein persönlicher, lokaler Bewerbungs-Assistent (**deutschlandweit** & **für a
 >    - `harness/profile.json` und `harness/sources_config.json` *(dein Profil, Lebenslauf & Portal-Einstellungen)*
 >    - die Ordner `uploads/` und `output/` *(falls vorhanden: hochgeladene PDFs, Foto & generierte Anschreiben)*
 > 4. Starte CAAT im neuen Ordner per Doppelklick auf **`Job-Tracker starten.bat`** (bzw. `.command`). Alle zukünftigen Updates installierst du danach direkt mit 1 Klick in den **Einstellungen**!
-
-![Dashboard mit Beispiel-Stellen, Eignungs-Scores und Skill-Badges](docs/screenshots/06_dashboard_filled.png)
 
 > **Datenschutz & kommerzieller Einsatz:**
 > - Alle Daten (Lebenslauf, Profil, Bewerbungen, API-Key) bleiben **ausschließlich lokal auf deinem Computer**.
