@@ -567,7 +567,7 @@ def _build_experience_tex(profile: dict) -> str:
         if bullets:
             blocks.append(f"{header}\n\\begin{{cvitems}}{bullets}\n\\end{{cvitems}}")
         else:
-            blocks.append(f"{header}\\[2pt]")
+            blocks.append(f"{header}[2pt]")
     return "\n\n".join(blocks)
 
 
