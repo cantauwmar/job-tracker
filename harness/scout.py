@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import re
 import time
@@ -12,6 +13,14 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 from pydantic import BaseModel
+
+# Windows-Kompatibilitaet: UTF-8 fuer umgeleitete stdout/stderr erzwingen (verhindert cp1252-Crashes)
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 try:
     from harness.matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
@@ -140,7 +149,7 @@ def load_config() -> dict:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
-            print(f"⚠️ Konnte sources_config.json nicht lesen: {e}. Verwende Defaults.")
+            print(f"[WARN] Konnte sources_config.json nicht lesen: {e}. Verwende Defaults.")
     return default_config
 
 def load_profile() -> dict:
@@ -226,14 +235,14 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
         except Exception as e:
             err_msg = str(e)
             if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
-                print(f"⏳ Rate Limit erreicht (429). Pausiere 10s...")
+                print(f"[WAIT] Rate Limit erreicht (429). Pausiere 10s...")
                 time.sleep(10)
             elif "503" in err_msg or "UNAVAILABLE" in err_msg:
-                print(f"⚠️ {model_name} ausgelastet (503). Versuche Fallback-Modell...")
+                print(f"[WARN] {model_name} ausgelastet (503). Versuche Fallback-Modell...")
             elif "DEADLINE" in err_msg or "Timeout" in err_msg or "timeout" in err_msg:
-                print(f"⏱️ {model_name} Timeout (>10s). Versuche Fallback-Modell...")
+                print(f"[TIMEOUT] {model_name} Timeout (>10s). Versuche Fallback-Modell...")
             else:
-                print(f"⚠️ {model_name} Hinweis ({type(e).__name__}). Versuche Fallback...")
+                print(f"[WARN] {model_name} Hinweis ({type(e).__name__}). Versuche Fallback...")
             continue
     return None
 
@@ -248,15 +257,15 @@ def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
     # Falls kein exakter Stundenlohn genannt war, Marktschätzung in die Notiz schreiben
     notes = eval_data.reason
     if not eval_data.hourly_wage and eval_data.estimated_wage:
-        notes = f"💡 Marktschätzung: {eval_data.estimated_wage} | {notes}"
+        notes = f"Marktschätzung: {eval_data.estimated_wage} | {notes}"
 
     # Volltext-Skills für präzises Matching & Badges anhängen
     skills = extract_skills(f"{clean_position} {notes} {raw_text}")
     if skills:
-        notes = f"{notes} | 🛠️ Tech-Stack: {', '.join(skills)}"
+        notes = f"{notes} | Tech-Stack: {', '.join(skills)}"
 
     if is_agency_posting(clean_company, clean_position, notes, clean_url or ""):
-        notes = f"⚠️ Personalvermittler | {notes}"
+        notes = f"Personalvermittler | {notes}"
 
     payload = {
         "company": clean_company,
@@ -272,11 +281,11 @@ def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
     try:
         r = requests.post("http://localhost:8000/api/applications", json=payload, timeout=5)
         if r.status_code == 201:
-            print(f"📥 Gespeichert im Tracker: {clean_company} - {clean_position}")
+            print(f"[SAVE] Gespeichert im Tracker: {clean_company} - {clean_position}")
         else:
-            print(f"⚠️ Tracker API Antwort ({r.status_code}): {r.text[:120]}")
+            print(f"[WARN] Tracker API Antwort ({r.status_code}): {r.text[:120]}")
     except Exception as e:
-        print(f"⚠️ Konnte Stelle nicht im Tracker speichern: {e}")
+        print(f"[WARN] Konnte Stelle nicht im Tracker speichern: {e}")
 
 def notify(title: str, message: str):
     import shutil
@@ -718,7 +727,7 @@ def fetch_worker_web(platform_cfg: dict) -> List[dict]:
     if profile_key in profiles:
         try:
             profile = WebBoardProfile.model_validate(profiles[profile_key])
-            print(f"♻️ Nutze gespeichertes Scraper-Profil für {source_name}: css='{profile.job_link_css}' href='{profile.href_regex}'")
+            print(f"[CACHE] Nutze gespeichertes Scraper-Profil für {source_name}: css='{profile.job_link_css}' href='{profile.href_regex}'")
         except Exception:
             profile = None
 
@@ -726,13 +735,13 @@ def fetch_worker_web(platform_cfg: dict) -> List[dict]:
         items = _extract_with_profile(url, html_text, profile, max_items, source_name)
         if items:
             return items
-        print(f"⚠️ Gespeichertes Profil für {source_name} lieferte 0 Treffer — analysiere Struktur neu...")
+        print(f"[WARN] Gespeichertes Profil für {source_name} lieferte 0 Treffer - analysiere Struktur neu...")
 
     discovered = _discover_web_profile(url, html_text)
     if discovered:
         profiles[profile_key] = discovered.model_dump()
         _save_web_profiles(profiles)
-        print(f"🧠 Neues Portal '{source_name}' analysiert & gespeichert: css='{discovered.job_link_css}' | href='{discovered.href_regex}'")
+        print(f"[AUTO] Neues Portal '{source_name}' analysiert & gespeichert: css='{discovered.job_link_css}' | href='{discovered.href_regex}'")
         return _extract_with_profile(url, html_text, discovered, max_items, source_name)
 
     return []
@@ -759,7 +768,7 @@ def dispatch_worker(platform_cfg: dict) -> List[dict]:
     elif ptype == "web":
         return fetch_worker_web(platform_cfg)
     else:
-        print(f"⚠️ Unbekannter Worker-Typ: {ptype} für {name}")
+        print(f"[WARN] Unbekannter Worker-Typ: {ptype} für {name}")
         return []
 
 def run_multi_worker_scout(config: dict) -> List[dict]:
@@ -778,7 +787,7 @@ def run_multi_worker_scout(config: dict) -> List[dict]:
 # 7. Orchestrator Main
 def main():
     print("=" * 60)
-    print("🤖 Starte Autonomen Job-Scout für Werkstudenten-Stellen")
+    print("[SCOUT] Starte Autonomen Job-Scout")
     print("=" * 60)
 
     config = load_config()
@@ -833,7 +842,7 @@ def main():
         )
         if not passed:
             prefiltered_count += 1
-            print(f"🚫 Pre-Filter [{source}]: '{title[:50]}' verworfen ({reject_reason})")
+            print(f"[FILTER] Pre-Filter [{source}]: '{title[:50]}' verworfen ({reject_reason})")
             if url:
                 seen_urls.add(url)
             continue
@@ -845,7 +854,7 @@ def main():
             evaluated_count += 1
             evaluation = evaluate_job(raw_text, settings=settings)
             if not evaluation:
-                print(f"⚠️ Konnte Stelle nicht bewerten (Modelle temporär nicht erreichbar). Überspringe.")
+                print(f"[WARN] Konnte Stelle nicht bewerten (Modelle temporär nicht erreichbar). Überspringe.")
                 continue
 
             # Signatur aus vom Modell extrahierter Firma + Rolle
@@ -866,19 +875,19 @@ def main():
 
             # Entscheidung verarbeiten
             if evaluation.is_match:
-                print(f"✅ MATCH! {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} €/h)")
+                print(f"[MATCH] {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} EUR/h)")
                 print(f"   Grund: {evaluation.reason}")
                 save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
                 new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
                 new_matches += 1
             else:
-                print(f"❌ Kein Match: {evaluation.reason[:75]}...")
+                print(f"[NO-MATCH] Kein Match: {evaluation.reason[:75]}...")
 
             # Free-Tier Pacing: 3 Sekunden Pause zwischen API-Calls gegen 429 Rate-Limits
             time.sleep(3)
 
         except Exception as e:
-            print(f"⚠️ Unerwarteter Fehler bei Bewertung: {e}")
+            print(f"[WARN] Unerwarteter Fehler bei Bewertung: {e}")
 
     # Cache dauerhaft speichern & fehlende Skills aus neuen Stellen per LLM-Batch ergänzen
     seen_cache["urls"] = list(seen_urls)
@@ -887,11 +896,11 @@ def main():
     if new_job_snippets:
         added_skills = discover_missing_skills_from_jobs(new_job_snippets, list(SKILLS_CATALOG.keys()))
         if added_skills > 0:
-            print(f"✨ {added_skills} neue Fach-Skills automatisch in den Skill-Katalog aufgenommen.")
+            print(f"[SKILLS] {added_skills} neue Fach-Skills automatisch in den Skill-Katalog aufgenommen.")
 
     print("=" * 60)
     print(
-        f"🎉 Scout-Durchlauf beendet: {len(jobs)} gescraped, {prefiltered_count} lokal verworfen, "
+        f"[DONE] Scout-Durchlauf beendet: {len(jobs)} gescraped, {prefiltered_count} lokal verworfen, "
         f"{evaluated_count} mit Gemini geprüft, {new_matches} neue passende Stellen im Tracker."
     )
     print("=" * 60)

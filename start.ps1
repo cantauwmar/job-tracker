@@ -119,4 +119,6 @@ Write-Host "Job-Tracker laeuft unter http://127.0.0.1:8000" -ForegroundColor Gre
 Write-Host "Der Browser oeffnet sich automatisch." -ForegroundColor Green
 Write-Host "Bitte dieses Fenster OFFEN lassen, solange du den Job-Tracker nutzt." -ForegroundColor Yellow
 Write-Host ""
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
 & $runPy -m uvicorn main:app --host 127.0.0.1 --port 8000

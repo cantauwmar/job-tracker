@@ -12,13 +12,22 @@ import subprocess
 
 
 class _SafeStream:
-    """Verhindert OSError [Errno 5] (EIO), falls ein Hintergrund-PTY geschlossen wird."""
+    """Verhindert OSError [Errno 5] (EIO) und Windows-cp1252-Encoding-Crashes."""
     def __init__(self, stream):
         self._stream = stream
 
     def write(self, data):
         try:
             return self._stream.write(data)
+        except UnicodeEncodeError:
+            if isinstance(data, str):
+                enc = getattr(self._stream, "encoding", None) or "utf-8"
+                safe = data.encode(enc, errors="replace").decode(enc, errors="replace")
+                try:
+                    return self._stream.write(safe)
+                except OSError:
+                    return len(data)
+            return 0
         except OSError:
             return len(data) if isinstance(data, str) else 0
 
@@ -32,10 +41,15 @@ class _SafeStream:
         return getattr(self._stream, name)
 
 
-if sys.stdout is not None:
-    sys.stdout = _SafeStream(sys.stdout)
-if sys.stderr is not None:
-    sys.stderr = _SafeStream(sys.stderr)
+for _name in ("stdout", "stderr"):
+    _s = getattr(sys, _name, None)
+    if _s is not None:
+        if hasattr(_s, "reconfigure"):
+            try:
+                _s.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+        setattr(sys, _name, _SafeStream(_s))
 from datetime import date
 from pathlib import Path
 from fastapi import Request, Form, Body, UploadFile, File
@@ -365,9 +379,11 @@ def launch_apply_copilot_endpoint(app_id: int, session: Session = Depends(db.get
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Für diese Stelle ist kein Inserat-Link hinterlegt.")
 
     script_path = os.path.join(BASE_DIR, "harness", "apply_copilot.py")
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     subprocess.Popen(
         [sys.executable, script_path, "--id", str(app_id)],
         cwd=BASE_DIR,
+        env=env,
         start_new_session=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -685,7 +701,12 @@ def start_scout_endpoint():
 
     scout_script = os.path.join(BASE_DIR, "harness", "scout.py")
     log_f = open(SCOUT_LOG_PATH, "w", encoding="utf-8")
-    env = {**os.environ, "PYTHONPATH": BASE_DIR + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")}
+    env = {
+        **os.environ,
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONPATH": BASE_DIR + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""),
+    }
     SCOUT_PROCESS = subprocess.Popen(
         [sys.executable, "-u", scout_script],
         cwd=BASE_DIR,
