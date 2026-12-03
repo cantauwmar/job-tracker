@@ -59,6 +59,38 @@ class TestMailSyncClassification(unittest.TestCase):
             finally:
                 mail_sync.DB_PATH = orig_db
 
+    def test_select_imap_mailbox_resolves_custom_folder_and_falls_back_to_inbox(self):
+        class _FakeImap:
+            def __init__(self, mailboxes):
+                self.mailboxes = mailboxes
+                self.selected = None
+
+            def select(self, name, readonly=True):
+                clean = name.strip('"')
+                if clean == "INBOX" or clean in self.mailboxes:
+                    self.selected = clean
+                    return ("OK", [b"1"])
+                return ("NO", [b"not found"])
+
+            def list(self):
+                return ("OK", [f'(\\HasNoChildren) "/" "{m}"'.encode() for m in self.mailboxes])
+
+        # Standard leer -> INBOX
+        imap_default = _FakeImap(["Jobs"])
+        self.assertEqual(mail_sync._select_imap_mailbox(imap_default, ""), "INBOX")
+
+        # Case-insensitiver Match "jobs" -> "Jobs"
+        imap_jobs = _FakeImap(["Jobs"])
+        self.assertEqual(mail_sync._select_imap_mailbox(imap_jobs, "jobs"), "Jobs")
+
+        # Unterordner-Match "jobs" -> "INBOX/jobs"
+        imap_sub = _FakeImap(["INBOX/jobs"])
+        self.assertEqual(mail_sync._select_imap_mailbox(imap_sub, "jobs"), "INBOX/jobs")
+
+        # Ordner existiert nicht -> sicherer Fallback auf INBOX
+        imap_missing = _FakeImap(["Archive"])
+        self.assertEqual(mail_sync._select_imap_mailbox(imap_missing, "jobs"), "INBOX")
+
 
 if __name__ == "__main__":
     unittest.main()

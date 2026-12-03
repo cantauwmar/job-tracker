@@ -962,6 +962,7 @@ def get_settings_api():
         "IMAP_PORT": os.getenv("IMAP_PORT", "993"),
         "IMAP_USER": os.getenv("IMAP_USER", ""),
         "IMAP_PASSWORD": os.getenv("IMAP_PASSWORD", ""),
+        "IMAP_FOLDER": os.getenv("IMAP_FOLDER", ""),
     }
     in_docker = is_docker_or_headless()
     native_picker = (not in_docker) and (
@@ -1231,7 +1232,7 @@ def save_env_settings(payload: dict = Body(...)):
     allowed_keys = {
         "GEMINI_API_KEY", "GEMINI_PRO_API_KEY", "BEWERBUNG_DIR",
         "TAILOR_OUTPUT_DIR", "MAIL_BRIDGE_PATH",
-        "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD",
+        "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD", "IMAP_FOLDER",
     }
     env_path = get_env_path()
     existing = ""

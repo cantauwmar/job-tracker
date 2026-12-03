@@ -378,6 +378,44 @@ def update_app_status(app_id: int, new_status: str, note: str, new_job_url: Opti
     return True
 
 
+def _select_imap_mailbox(imap, requested_folder: str) -> str:
+    """Wählt den gewünschten IMAP-Ordner (Standard: INBOX) mit case-insensitivem/Unterordner-Match und sicherem INBOX-Fallback."""
+    folder = (requested_folder or "").strip() or "INBOX"
+    if folder.upper() == "INBOX":
+        imap.select("INBOX", readonly=True)
+        return "INBOX"
+
+    for candidate in (f'"{folder}"', folder):
+        try:
+            typ, _ = imap.select(candidate, readonly=True)
+            if typ == "OK":
+                return folder
+        except Exception:
+            pass
+
+    # Fallback: Ordnerliste durchsuchen (z.B. "Jobs", "INBOX.jobs", "INBOX/jobs")
+    try:
+        typ, mailboxes = imap.list()
+        if typ == "OK" and mailboxes:
+            target_low = folder.lower()
+            for raw in mailboxes:
+                line = raw.decode("utf-8", errors="ignore") if isinstance(raw, bytes) else str(raw)
+                m = re.search(r'"([^"]+)"\s*$', line) or re.search(r'(\S+)\s*$', line)
+                if not m:
+                    continue
+                mb_name = m.group(1).strip('"')
+                mb_low = mb_name.lower()
+                if mb_low == target_low or mb_low.endswith(f".{target_low}") or mb_low.endswith(f"/{target_low}"):
+                    typ_s, _ = imap.select(f'"{mb_name}"', readonly=True)
+                    if typ_s == "OK":
+                        return mb_name
+    except Exception:
+        pass
+
+    imap.select("INBOX", readonly=True)
+    return "INBOX"
+
+
 def run_privacy_mail_sync(limit_per_account: int = 40) -> dict:
     socket.setdefaulttimeout(8)
     bridge = load_mail_bridge()
@@ -405,7 +443,8 @@ def run_privacy_mail_sync(limit_per_account: int = 40) -> dict:
             continue
 
         try:
-            imap.select("INBOX", readonly=True)
+            target_folder = (os.getenv("IMAP_FOLDER") or "").strip() or "INBOX"
+            _select_imap_mailbox(imap, target_folder)
             typ, data = imap.uid("search", None, "SINCE", since_str)
             if typ != "OK" or not data or not data[0]:
                 continue
