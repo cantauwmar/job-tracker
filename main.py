@@ -645,6 +645,53 @@ def _build_apply_kit_payload(db_app: db.Application) -> dict:
     }
 
 
+class FormQuestionIn(BaseModel):
+    id: str
+    question: str
+    max_length: Optional[int] = 0
+
+
+class AnswerQuestionsRequest(BaseModel):
+    app_id: Optional[int] = None
+    questions: List[FormQuestionIn]
+
+
+@app.post("/api/apply-kit/answer-questions")
+def answer_form_questions_endpoint(req: AnswerQuestionsRequest, session: Session = Depends(db.get_db)):
+    from harness.question_answerer import answer_form_questions
+
+    if not req.questions:
+        return {"status": "ok", "answers": []}
+
+    profile = load_profile()
+    app_context: dict = {}
+    cover_text = ""
+
+    target_id = req.app_id or get_active_apply_id()
+    if target_id:
+        db_app = session.query(db.Application).filter(db.Application.id == target_id).first()
+        if db_app:
+            app_context = {
+                "company": db_app.company or "",
+                "position": db_app.position or "",
+                "notes": db_app.notes or "",
+            }
+            cover_text = load_cover_letter_text(db_app.id) or ""
+
+    try:
+        answers = answer_form_questions(
+            questions=[q.model_dump() for q in req.questions],
+            profile=profile,
+            app_context=app_context,
+            cover_letter=cover_text,
+        )
+        return {"status": "ok", "answers": answers}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"KI-Antwort Fehler: {e}")
+
+
 @app.post("/api/applications/{app_id}/open-folder")
 def open_folder_endpoint(app_id: int):
     import glob, shutil
