@@ -421,13 +421,61 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       .replace(/ß/g, "ss");
   }
 
+  function queryAllDeep(selector, root = document) {
+    const results = [];
+    const seen = new Set();
+    const walk = (node) => {
+      if (!node || !node.querySelectorAll) return;
+      for (const el of node.querySelectorAll(selector)) {
+        if (!seen.has(el)) {
+          seen.add(el);
+          results.push(el);
+        }
+      }
+      for (const el of node.querySelectorAll("*")) {
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    walk(root);
+    return results;
+  }
+
+  function getRootFor(el) {
+    return el && typeof el.getRootNode === "function" ? el.getRootNode() : document;
+  }
+
+  function findByIdInRoot(el, id) {
+    const root = getRootFor(el);
+    if (root && typeof root.getElementById === "function") {
+      const hit = root.getElementById(id);
+      if (hit) return hit;
+    }
+    return document.getElementById(id);
+  }
+
+  function findLabelFor(el) {
+    const id = el && el.id ? el.id : "";
+    if (!id) return null;
+    const sel = `label[for="${CSS.escape(id)}"]`;
+    const root = getRootFor(el);
+    try {
+      if (root && root.querySelector) {
+        const hit = root.querySelector(sel);
+        if (hit) return hit;
+      }
+      return document.querySelector(sel);
+    } catch (e) {
+      return null;
+    }
+  }
+
   function getReferencedText(el, attrName) {
     const raw = el.getAttribute ? el.getAttribute(attrName) : "";
     if (!raw) return "";
     return raw
       .split(/\s+/)
       .map((id) => {
-        const target = document.getElementById(id);
+        const target = findByIdInRoot(el, id);
         return target ? extractTextExcludingWidgets(target) : "";
       })
       .filter(Boolean)
@@ -458,12 +506,8 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
   function getFieldHintParts(el) {
     const id = el.id || "";
     const labels = [];
-    if (id) {
-      try {
-        const forLabel = document.querySelector(`label[for="${CSS.escape(id)}"]`);
-        if (forLabel) labels.push(forLabel);
-      } catch (e) {}
-    }
+    const forLabel = findLabelFor(el);
+    if (forLabel) labels.push(forLabel);
     const closestLabel = el.closest ? el.closest("label") : null;
     if (closestLabel && !labels.includes(closestLabel)) {
       labels.push(closestLabel);
@@ -522,14 +566,14 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     const strVal = String(value);
     if (!strVal.trim()) return false;
     if (el.value && el.value.trim().length > 0) return false;
-    el.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    el.dispatchEvent(new FocusEvent("focus", { bubbles: true, composed: true }));
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
     if (setter) setter.call(el, strVal);
     else el.value = strVal;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-    el.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    el.dispatchEvent(new FocusEvent("blur", { bubbles: true, composed: true }));
     el.style.outline = "2px solid #38bdf8";
     return true;
   }
@@ -838,10 +882,8 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     const todayIso = new Date().toISOString().split("T")[0];
 
     // 1. Standard <input> and <textarea> (skipping combobox inputs handled separately below)
-    const inputs = Array.from(
-      document.querySelectorAll(
-        'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([role="combobox"]), textarea'
-      )
+    const inputs = queryAllDeep(
+      'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([role="combobox"]), textarea'
     );
 
     for (const el of inputs) {
@@ -855,7 +897,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     }
 
     // 2. <select> dropdowns
-    const selects = Array.from(document.querySelectorAll("select"));
+    const selects = queryAllDeep("select");
     for (const sel of selects) {
       if (sel.disabled || !isAutofillableElement(sel)) continue;
       const curOpt = sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
@@ -876,19 +918,19 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       }));
       const best = findBestOption(opts, match.value);
       if (best) {
-        sel.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+        sel.dispatchEvent(new FocusEvent("focus", { bubbles: true, composed: true }));
         sel.value = best.el.value;
         best.el.selected = true;
-        sel.dispatchEvent(new Event("input", { bubbles: true }));
-        sel.dispatchEvent(new Event("change", { bubbles: true }));
-        sel.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+        sel.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        sel.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+        sel.dispatchEvent(new FocusEvent("blur", { bubbles: true, composed: true }));
         sel.style.outline = "2px solid #38bdf8";
         filled++;
       }
     }
 
     // 3. input[type="radio"] groups
-    const radios = Array.from(document.querySelectorAll('input[type="radio"]')).filter((r) => !r.disabled);
+    const radios = queryAllDeep('input[type="radio"]').filter((r) => !r.disabled);
     const radioGroups = new Map();
     let unnamedCounter = 0;
     for (const r of radios) {
@@ -967,9 +1009,9 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       const best = findBestOption(radioOpts, match.value);
       if (best) {
         best.el.checked = true;
-        best.el.dispatchEvent(new Event("input", { bubbles: true }));
-        best.el.dispatchEvent(new Event("change", { bubbles: true }));
-        const lbl = best.el.closest("label") || (best.el.id ? document.querySelector(`label[for="${CSS.escape(best.el.id)}"]`) : null);
+        best.el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        best.el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+        const lbl = best.el.closest("label") || findLabelFor(best.el);
         if (lbl) lbl.style.outline = "2px solid #38bdf8";
         else best.el.style.outline = "2px solid #38bdf8";
         filled++;
@@ -977,9 +1019,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     }
 
     // 4. [role="combobox"] and [aria-haspopup="listbox"] widgets (e.g. join.com / React Select / MUI)
-    const comboboxes = Array.from(
-      document.querySelectorAll('[role="combobox"], [aria-haspopup="listbox"]')
-    );
+    const comboboxes = queryAllDeep('[role="combobox"], [aria-haspopup="listbox"]');
     const seenCombo = new Set();
 
     for (const cb of comboboxes) {
@@ -1008,7 +1048,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
         const listboxId = cb.getAttribute("aria-controls") || cb.getAttribute("aria-owns");
         if (listboxId) {
           for (const idPart of listboxId.split(/\s+/)) {
-            const lb = document.getElementById(idPart);
+            const lb = findByIdInRoot(cb, idPart);
             if (lb && lb.getAttribute("aria-hidden") !== "true") {
               found.push(...Array.from(lb.querySelectorAll('[role="option"]')));
             }
@@ -1021,7 +1061,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
           }
         }
         if (found.length === 0) {
-          const openLbs = Array.from(document.querySelectorAll('[role="listbox"]')).filter((lb) => {
+          const openLbs = queryAllDeep('[role="listbox"]').filter((lb) => {
             if (lb.getAttribute("aria-hidden") === "true" || lb.hidden) return false;
             const st = window.getComputedStyle(lb);
             return st.display !== "none" && st.visibility !== "hidden";
@@ -1080,8 +1120,8 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       }
       if (count > 0) {
         inputEl.files = dt.files;
-        inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-        inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+        inputEl.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        inputEl.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
       }
       return count;
     }
@@ -1090,12 +1130,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
 
     function getFileInputLabel(inp) {
       const id = inp.id || "";
-      let explicitLabel = null;
-      if (id) {
-        try {
-          explicitLabel = document.querySelector(`label[for="${CSS.escape(id)}"]`);
-        } catch (e) {}
-      }
+      let explicitLabel = findLabelFor(inp);
       if (!explicitLabel && inp.closest) explicitLabel = inp.closest("label");
       if (explicitLabel && CATEGORY_RE.test(getRawText(explicitLabel).toLowerCase())) {
         return getRawText(explicitLabel).toLowerCase();
@@ -1104,17 +1139,22 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       if (CATEGORY_RE.test(attrHint)) return attrHint;
 
       let cur = inp.parentElement;
-      for (let depth = 0; depth < 4 && cur; depth++) {
+      for (let depth = 0; depth < 6 && cur; depth++) {
         const txt = getRawText(cur).toLowerCase();
         if (txt.length > 0 && txt.length <= 220 && CATEGORY_RE.test(txt)) {
           return txt;
         }
-        cur = cur.parentElement;
+        if (cur.parentElement) {
+          cur = cur.parentElement;
+        } else {
+          const root = getRootFor(cur);
+          cur = root && root.host ? root.host : null;
+        }
       }
       return attrHint;
     }
 
-    const fileInputs = Array.from(document.querySelectorAll('input[type="file"]'));
+    const fileInputs = queryAllDeep('input[type="file"]');
     const classified = fileInputs.map((inp) => {
       const hint = getFileInputLabel(inp);
       let role = "unknown";
