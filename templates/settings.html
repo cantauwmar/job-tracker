@@ -424,6 +424,7 @@
           </button>
         </div>
       </div>
+      <div class="form-group"><label for="e_imap_folder">IMAP-Ordner (optional)</label><input id="e_imap_folder" placeholder="INBOX (Standard)"></div>
     </div>
     <div class="panel-actions">
       <span class="status-msg" id="msgMail"></span>
@@ -639,6 +640,7 @@
     document.getElementById('e_imap_port').value = env.IMAP_PORT || '993';
     document.getElementById('e_imap_user').value = env.IMAP_USER || '';
     document.getElementById('e_imap_pw').value = env.IMAP_PASSWORD || '';
+    document.getElementById('e_imap_folder').value = env.IMAP_FOLDER || '';
   }
 
   async function checkAppUpdate() {
@@ -1007,6 +1009,7 @@
       IMAP_PORT: document.getElementById('e_imap_port').value,
       IMAP_USER: document.getElementById('e_imap_user').value,
       IMAP_PASSWORD: document.getElementById('e_imap_pw').value,
+      IMAP_FOLDER: document.getElementById('e_imap_folder').value,
     };
     const res = await fetch('/api/settings/env', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
