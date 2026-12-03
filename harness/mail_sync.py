@@ -81,15 +81,32 @@ def _decode_mime(val: str) -> str:
 
 
 def _extract_plain_body(msg) -> str:
+    html_fallback = ""
     if msg.is_multipart():
         for part in msg.walk():
-            if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition") or ""):
-                payload = part.get_payload(decode=True)
-                if payload:
-                    return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
-    payload = msg.get_payload(decode=True)
-    if payload:
-        return payload.decode(msg.get_content_charset() or "utf-8", errors="replace")
+            if "attachment" in str(part.get("Content-Disposition") or ""):
+                continue
+            ctype = part.get_content_type()
+            payload = part.get_payload(decode=True)
+            if not payload:
+                continue
+            decoded = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+            if ctype == "text/plain" and decoded.strip():
+                return decoded
+            if ctype == "text/html" and not html_fallback:
+                html_fallback = decoded
+    else:
+        payload = msg.get_payload(decode=True)
+        if payload:
+            decoded = payload.decode(msg.get_content_charset() or "utf-8", errors="replace")
+            if msg.get_content_type() == "text/html":
+                html_fallback = decoded
+            else:
+                return decoded
+    if html_fallback:
+        text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html_fallback, flags=re.IGNORECASE | re.DOTALL)
+        text = re.sub(r"<[^>]+>", " ", text)
+        return re.sub(r"\s+", " ", text).strip()
     return ""
 
 
@@ -195,19 +212,31 @@ def extract_followup_url(body: str) -> Optional[str]:
 
 
 def classify_deterministic(subject: str, body: str) -> Optional[str]:
-    text = f"{subject}\n{body[:2000]}".lower()
+    text = f"{subject}\n{body[:2500]}".lower()
 
     if (
         any(p in text for p in (
             "leider müssen wir ihnen mitteilen", "leider müssen wir dir mitteilen",
             "leider muss ich dir mitteilen", "leider muss ich ihnen mitteilen",
-            "nicht berücksichtigen", "nicht für die engere auswahl", "eine absage",
+            "nicht berücksichtigen", "nicht weiter berücksichtigen",
+            "nicht für die engere auswahl", "nicht in die engere auswahl",
+            "eine absage", "absage erteilen", "leider absagen",
             "für andere bewerber", "für einen anderen bewerber", "für eine andere kandidatin",
-            "anderweitig entschieden", "können wir deine bewerbung leider", "können wir ihre bewerbung leider",
-            "unfortunately", "not to move forward", "other candidates", "absage",
-            "regret to inform you", "not be moving forward",
+            "anderweitig entschieden", "anderweitig vergeben", "stelle bereits besetzt",
+            "position bereits besetzt", "position has been filled",
+            "können wir deine bewerbung leider", "können wir ihre bewerbung leider",
+            "leider nicht weiterverfolgen", "nicht weiterverfolgen",
+            "keine positive rückmeldung", "nicht zu einem gespräch einladen",
+            "wünschen dir für deinen weiteren", "wünschen ihnen für ihren weiteren",
+            "wünschen dir weiterhin viel erfolg", "wünschen ihnen weiterhin viel erfolg",
+            "für deine zukunft alles gute", "für ihre zukunft alles gute",
+            "unfortunately", "not to move forward", "not be moving forward",
+            "won't be moving forward", "decided not to proceed", "will not be proceeding",
+            "other candidates", "regret to inform you", "regret to tell you",
+            "cannot offer you", "not selected for", "absage",
         ))
         or re.search(r"nicht\s+(?:für\s+die\s+engere\s+auswahl|weiter|mehr)?\s*berücksichtigen", text)
+        or re.search(r"können\s+wir\s+(?:dich|sie|deine\s+bewerbung|ihre\s+bewerbung)\s+leider", text)
     ):
         return "Absage"
 
@@ -238,9 +267,8 @@ def classify_deterministic(subject: str, body: str) -> Optional[str]:
         return "Follow-Up"
 
     if any(p in text for p in (
-        "vielen dank für ihre bewerbung", "vielen dank für deine bewerbung",
         "eingangsbestätigung", "bewerbung ist bei uns eingegangen", "haben deine bewerbung erhalten",
-        "application received", "thank you for applying", "thank you for your application"
+        "haben ihre bewerbung erhalten", "application received", "successfully submitted"
     )):
         return "Beworben"
 
@@ -316,7 +344,17 @@ def update_app_status(app_id: int, new_status: str, note: str, new_job_url: Opti
     }
     cur_label = enum_map.get(current_status, current_status)
 
-    if STATUS_PRIORITY.get(new_status, 0) <= STATUS_PRIORITY.get(cur_label, 0) and new_status != cur_label:
+    if new_status == cur_label:
+        # Identischer Status zählt nicht als Status-Update (außer neuer Follow-Up-Link)
+        if new_job_url and new_job_url.strip() and new_job_url.strip() != (row["job_url"] or "").strip():
+            cur.execute("UPDATE applications SET job_url = ? WHERE id = ?", (new_job_url.strip(), app_id))
+            conn.commit()
+            conn.close()
+            return True
+        conn.close()
+        return False
+
+    if STATUS_PRIORITY.get(new_status, 0) <= STATUS_PRIORITY.get(cur_label, 0):
         # Kein Downgrade (z. B. späte Eingangsbestätigung überschreibt kein Erstgespräch)
         conn.close()
         return False

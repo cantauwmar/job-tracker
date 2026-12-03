@@ -1063,10 +1063,10 @@
       const data = await res.json();
       if (data.removed_count > 0) {
         showToast(`${data.removed_count} abgelaufene Inserate entfernt (${data.checked} geprüft)`, 'success');
-        setTimeout(() => window.location.reload(), 1200);
       } else {
         showToast(`Alle ${data.checked} Entwürfe sind noch aktiv`, 'success');
       }
+      setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
       showToast(`Link-Check fehlgeschlagen: ${err}`, 'error');
     }
@@ -1121,8 +1121,13 @@
         clearInterval(scoutPollTimer);
         scoutPollTimer = null;
         if (stopBtn) stopBtn.style.display = 'none';
-        title.textContent = 'Job-Scout abgeschlossen.';
+        title.textContent = 'Job-Scout abgeschlossen — aktualisiere Dashboard...';
         reloadBtn.style.display = 'inline-flex';
+        const logText = data.log_tail || '';
+        if (logText.includes('[DONE]') || logText.includes('Scout-Durchlauf beendet')) {
+          showToast('Job-Scout abgeschlossen — lade neue Stellen...', 'success');
+          setTimeout(() => window.location.reload(), 1500);
+        }
       }
     } catch (e) {}
   }
@@ -1135,10 +1140,10 @@
       if (res.ok) {
         if (data.updated_count > 0) {
           showToast(`Mail-Sync: ${data.updated_count} Status aktualisiert`, 'success');
-          setTimeout(() => window.location.reload(), 1200);
         } else {
           showToast(`Mail-Sync fertig (${data.scanned_headers} Header geprüft, keine Updates)`, 'success');
         }
+        setTimeout(() => window.location.reload(), 1200);
       } else {
         showToast(data.detail || 'Mail-Sync fehlgeschlagen', 'error');
       }
