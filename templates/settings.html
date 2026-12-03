@@ -19,6 +19,11 @@
         <span class="brand-subtitle" aria-hidden="true">CENTRALIZED APPLICATION<br>AUTOMATION &amp; TRACKING</span>
       </a>
       <div class="header-controls">
+        <button type="button" id="headerVersionBadge" class="version-pill" style="display:none;" onclick="checkAppUpdate()" title="Klicken zum erneuten Prüfen">
+          <span class="version-dot" aria-hidden="true"></span>
+          <span id="headerVersionSha"></span>
+          <span class="version-state" id="headerVersionState"></span>
+        </button>
         <button type="button" class="btn btn-secondary" id="btnThemeToggle" onclick="toggleTheme()" aria-pressed="false" aria-label="Farbschema umschalten">
           <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use id="themeToggleIconUse" href="#caat-moon"/></svg>
           <span id="themeToggleLabel">Dark Mode</span>
@@ -640,6 +645,24 @@
       const res = await fetch('/api/update/check');
       const d = await res.json();
       const banner = document.getElementById('updateBanner');
+      const badge = document.getElementById('headerVersionBadge');
+      if (badge && d.ok) {
+        const shaEl = document.getElementById('headerVersionSha');
+        const stateEl = document.getElementById('headerVersionState');
+        const ver = d.local_short && d.local_short !== 'unbekannt' ? `v ${d.local_short}` : 'CAAT';
+        if (shaEl) shaEl.textContent = ver;
+        badge.classList.remove('is-current', 'is-outdated');
+        if (d.update_available) {
+          badge.classList.add('is-outdated');
+          if (stateEl) stateEl.textContent = 'Update verfügbar';
+          badge.title = `Update verfügbar (${d.local_short} → ${d.remote_short})`;
+        } else {
+          badge.classList.add('is-current');
+          if (stateEl) stateEl.textContent = 'Aktuell';
+          badge.title = `Auf der neuesten Version (${d.local_short || d.remote_short}) — klicken zum erneuten Prüfen`;
+        }
+        badge.style.display = 'inline-flex';
+      }
       if (banner && d.ok && d.update_available) {
         banner.style.display = 'block';
         const title = document.getElementById('updateBannerTitle');

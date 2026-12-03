@@ -225,6 +225,56 @@ a { color: inherit; }
   flex-wrap: wrap;
 }
 
+.version-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--dur-exit) ease, color var(--dur-exit) ease, background var(--dur-exit) ease;
+}
+
+.version-pill:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.version-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.version-pill.is-current .version-dot {
+  background: var(--status-applied);
+}
+
+.version-pill.is-current .version-state {
+  color: var(--status-applied-text);
+}
+
+.version-pill.is-outdated {
+  border-color: var(--accent);
+  background: rgb(242 169 0 / 0.14);
+  color: var(--ink);
+}
+
+.version-pill.is-outdated .version-dot {
+  background: var(--accent);
+}
+
 /* Punkt-Trenner & sparsamer Header-Halftone-Akzent (max. 16px) */
 .dot-divider {
   height: 2px;
