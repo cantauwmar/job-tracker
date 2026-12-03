@@ -21,9 +21,10 @@
       </a>
 
       <div class="header-controls">
-        <a href="/settings" id="headerVersionBadge" class="version-pill" style="display:none;" title="App-Version &amp; Update-Status">
+        <a href="/settings" id="headerVersionBadge" class="version-badge" style="display:none;" title="App-Version &amp; Update-Status">
           <span class="version-dot" aria-hidden="true"></span>
           <span id="headerVersionSha"></span>
+          <span class="version-sep" aria-hidden="true">·</span>
           <span class="version-state" id="headerVersionState"></span>
         </a>
 
@@ -1316,7 +1317,7 @@
       if (!d.ok) return;
       const shaEl = document.getElementById('headerVersionSha');
       const stateEl = document.getElementById('headerVersionState');
-      const ver = d.local_short && d.local_short !== 'unbekannt' ? `v ${d.local_short}` : 'CAAT';
+      const ver = d.local_short && d.local_short !== 'unbekannt' ? d.local_short : 'CAAT';
       if (shaEl) shaEl.textContent = ver;
       badge.classList.remove('is-current', 'is-outdated');
       if (d.update_available) {
