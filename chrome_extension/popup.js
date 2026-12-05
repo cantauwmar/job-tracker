@@ -1308,7 +1308,7 @@ function collectOpenQuestionsInPage() {
 
     // Direkt vorangehende Überschrift / Frage im Container suchen (z. B. h1-h4, p, legend, label)
     let cur = el;
-    for (let depth = 0; depth < 4 && cur; depth++) {
+    for (let depth = 0; depth < 6 && cur; depth++) {
       let sib = cur.previousElementSibling;
       let sibSteps = 0;
       while (sib && sibSteps < 4) {
@@ -1330,7 +1330,14 @@ function collectOpenQuestionsInPage() {
       cur = parent;
     }
     const ph = (el.placeholder || "").trim();
-    return ph.length >= 10 ? ph : "";
+    if (ph.length >= 10) return ph;
+    // Einzel-Frage-Wizard (z.B. join.com / Typeform): einzige sichtbare Textarea -> Hauptüberschrift nutzen
+    if (el.tagName === "TEXTAREA" && document.querySelectorAll("textarea").length === 1) {
+      const h = document.querySelector("form h1, form h2, main h1, main h2, h2, h1");
+      const t = cleanText(h);
+      if (t.length >= 8 && t.length <= 360) return t;
+    }
+    return "";
   }
 
   const STANDARD_FIELD_RE = /^(vorname|nachname|name|first\s*name|last\s*name|e-?mail|telefon|phone|mobil|plz|postleitzahl|stadt|city|straße|strasse|adresse|address|land|country|gehalt|salary|linkedin|github|portfolio|website|passwort|password|suche|search)\b/i;
@@ -1346,7 +1353,8 @@ function collectOpenQuestionsInPage() {
     if (STANDARD_FIELD_RE.test(question)) continue;
     if (!isTextarea && !question.includes("?") && question.length < 28) continue;
 
-    const qid = `caat-q-${Date.now()}-${idx++}`;
+    // Kurze, nicht-numerische ID (damit PiiVault sie niemals als Telefonnummer pseudonymisiert)
+    const qid = `caat_q_${idx++}`;
     el.setAttribute("data-caat-qid", qid);
     const maxLen = el.maxLength && el.maxLength > 0 && el.maxLength < 20000 ? el.maxLength : 0;
     results.push({ id: qid, question, max_length: maxLen });
@@ -1373,11 +1381,17 @@ function applyQuestionAnswersInPage(answers) {
     if (!item || !item.id || !item.answer) continue;
     const el = findDeepByQid(item.id);
     if (!el || (el.value || "").trim().length > 0) continue;
+    el.focus();
     el.dispatchEvent(new FocusEvent("focus", { bubbles: true, composed: true }));
+    const prevVal = el.value;
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
     if (setter) setter.call(el, item.answer);
     else el.value = item.answer;
+    // React 16/17/18 _valueTracker zurücksetzen, damit onChange garantiert feuert
+    if (el._valueTracker) {
+      el._valueTracker.setValue(prevVal);
+    }
     el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
     el.dispatchEvent(new FocusEvent("blur", { bubbles: true, composed: true }));

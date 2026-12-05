@@ -149,12 +149,17 @@ def answer_form_questions(
             parsed = FormAnswersResponse.model_validate_json(res.text)
             out: List[Dict[str, str]] = []
             q_limits = {q["id"]: q["max_length"] for q in clean_questions}
-            for item in parsed.answers:
+            valid_ids = {q["id"] for q in clean_questions}
+            for idx, item in enumerate(parsed.answers):
+                raw_id = vault.unscrub((item.id or "").strip())
+                resolved_id = raw_id if raw_id in valid_ids else (
+                    clean_questions[idx]["id"] if idx < len(clean_questions) else raw_id
+                )
                 ans_text = vault.unscrub((item.answer or "").strip())
-                limit = q_limits.get(item.id, 0)
+                limit = q_limits.get(resolved_id, 0)
                 if limit > 0 and len(ans_text) > limit:
                     ans_text = ans_text[:limit].rsplit(" ", 1)[0].strip()
-                out.append({"id": item.id, "answer": ans_text})
+                out.append({"id": resolved_id, "answer": ans_text})
             return out
         except Exception as e:
             last_err = e
