@@ -291,15 +291,25 @@ WICHTIGE REGELN:
 LEBENSLAUF-TEXT:
 {safe_text}
 """
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=ImportedCVSchema,
-            temperature=0.1,
-        ),
-    )
+    response = None
+    last_err: Optional[Exception] = None
+    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=ImportedCVSchema,
+                    temperature=0.1,
+                ),
+            )
+            break
+        except Exception as e:
+            last_err = e
+            continue
+    if response is None:
+        raise RuntimeError(f"CV-Import über Gemini fehlgeschlagen: {last_err}")
     parsed = json.loads(response.text)
 
     def _unscrub_any(obj: Any) -> Any:
