@@ -185,6 +185,11 @@ def delete_application(app_id: int, session: Session = Depends(db.get_db)):
 
     session.delete(db_app)
     session.commit()
+    if get_active_apply_id() == app_id and os.path.exists(ACTIVE_APPLY_FILE):
+        try:
+            os.remove(ACTIVE_APPLY_FILE)
+        except OSError:
+            pass
 
     return None
 
@@ -522,53 +527,6 @@ def get_master_pdf(doc_type: str):
     )
 
 
-class FormQuestionIn(BaseModel):
-    id: str
-    question: str
-    max_length: Optional[int] = 0
-
-
-class AnswerQuestionsRequest(BaseModel):
-    app_id: Optional[int] = None
-    questions: List[FormQuestionIn]
-
-
-@app.post("/api/apply-kit/answer-questions")
-def answer_form_questions_endpoint(req: AnswerQuestionsRequest, session: Session = Depends(db.get_db)):
-    from harness.question_answerer import answer_form_questions
-
-    if not req.questions:
-        return {"status": "ok", "answers": []}
-
-    profile = load_profile()
-    app_context: dict = {}
-    cover_text = ""
-
-    target_id = req.app_id or get_active_apply_id()
-    if target_id:
-        db_app = session.query(db.Application).filter(db.Application.id == target_id).first()
-        if db_app:
-            app_context = {
-                "company": db_app.company or "",
-                "position": db_app.position or "",
-                "notes": db_app.notes or "",
-            }
-            cover_text = load_cover_letter_text(db_app.id) or ""
-
-    try:
-        answers = answer_form_questions(
-            questions=[q.model_dump() for q in req.questions],
-            profile=profile,
-            app_context=app_context,
-            cover_letter=cover_text,
-        )
-        return {"status": "ok", "answers": answers}
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"KI-Antwort Fehler: {e}")
-
-
 @app.get("/api/apply-kit/{app_id}")
 def get_apply_kit_by_id(app_id: int, session: Session = Depends(db.get_db)):
     db_app = session.query(db.Application).filter(db.Application.id == app_id).first()
@@ -586,11 +544,25 @@ def select_active_apply_kit(app_id: int, session: Session = Depends(db.get_db)):
     return _build_apply_kit_payload(db_app)
 
 
+def _find_pdfs_for_app(app_id: int, company: Optional[str] = None):
+    try:
+        return find_application_pdfs(app_id, company=company)
+    except TypeError:
+        return find_application_pdfs(app_id)
+
+
+def _load_cover_for_app(app_id: int, company: Optional[str] = None) -> str:
+    try:
+        return load_cover_letter_text(app_id, company=company)
+    except TypeError:
+        return load_cover_letter_text(app_id)
+
+
 def _build_apply_kit_payload(db_app: db.Application) -> dict:
     import re
     profile = load_profile()
-    cv_pdf, cover_pdf = find_application_pdfs(db_app.id)
-    cover_text = load_cover_letter_text(db_app.id)
+    cv_pdf, cover_pdf = _find_pdfs_for_app(db_app.id, db_app.company)
+    cover_text = _load_cover_for_app(db_app.id, db_app.company)
 
     # Gehaltsvorstellung ableiten: konkreter Stundenlohn oder oberes Ende der Schätzung, Fallback 18 €/h
     wage_num = 18.0
@@ -840,7 +812,7 @@ def create_mail_draft_endpoint(
 
     sender_name = profile.get("name") or "Bewerbung"
     subject = (req.subject if req and req.subject else "").strip() or f"Bewerbung als {db_app.position} – {sender_name}"
-    body = load_cover_letter_text(app_id)
+    body = _load_cover_for_app(app_id, db_app.company)
     if not body:
         body = (
             f"Sehr geehrte Damen und Herren,\n\n"
@@ -848,7 +820,7 @@ def create_mail_draft_endpoint(
             f"Mit freundlichen Grüßen\n{sender_name}"
         )
 
-    cv_pdf, _ = find_application_pdfs(app_id)
+    cv_pdf, _ = _find_pdfs_for_app(app_id, db_app.company)
     attachments = [cv_pdf] if cv_pdf and os.path.isfile(cv_pdf) else []
     draft_created = False
     draft_id = None
@@ -962,7 +934,6 @@ def get_settings_api():
         "IMAP_PORT": os.getenv("IMAP_PORT", "993"),
         "IMAP_USER": os.getenv("IMAP_USER", ""),
         "IMAP_PASSWORD": os.getenv("IMAP_PASSWORD", ""),
-        "IMAP_FOLDER": os.getenv("IMAP_FOLDER", ""),
     }
     in_docker = is_docker_or_headless()
     native_picker = (not in_docker) and (
@@ -1232,7 +1203,7 @@ def save_env_settings(payload: dict = Body(...)):
     allowed_keys = {
         "GEMINI_API_KEY", "GEMINI_PRO_API_KEY", "BEWERBUNG_DIR",
         "TAILOR_OUTPUT_DIR", "MAIL_BRIDGE_PATH",
-        "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD", "IMAP_FOLDER",
+        "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD",
     }
     env_path = get_env_path()
     existing = ""
