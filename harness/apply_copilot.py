@@ -7,7 +7,7 @@ import json
 import shutil
 import sqlite3
 import argparse
-from typing import Optional, Tuple, TYPE_CHECKING
+from typing import List, Optional, Tuple, TYPE_CHECKING
 from dotenv import load_dotenv
 
 if TYPE_CHECKING:
@@ -74,16 +74,48 @@ def _get_apply_dirs() -> Tuple[str, str]:
     return master_dir, out_dir
 
 
-def find_application_pdfs(app_id: int) -> Tuple[Optional[str], Optional[str]]:
+def _company_slug_tokens(text: str) -> List[str]:
+    norm = (text or "").lower()
+    for src, dst in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        norm = norm.replace(src, dst)
+    tokens = [t for t in re.split(r"[^a-z0-9]+", norm) if t]
+    stop = {"gmbh", "ag", "se", "kg", "ug", "inc", "ltd", "co", "mbh", "deutschland", "germany", "group", "holding"}
+    sig = [t for t in tokens if len(t) >= 3 and t not in stop]
+    return sig or tokens
+
+
+def _find_output_dir(app_id: int, out_base_dir: str, company: Optional[str] = None) -> Optional[str]:
+    """Findet den passenden Output-Ordner für app_id und verhindert ID-Kollisionen durch verwaiste Ordner."""
+    dirs = sorted(d for d in glob.glob(os.path.join(out_base_dir, f"{app_id}_*")) if os.path.isdir(d))
+    if not dirs:
+        return None
+    if not company or not company.strip():
+        return dirs[0]
+
+    comp_tokens = _company_slug_tokens(company)
+    if not comp_tokens:
+        return dirs[0]
+
+    prefix = f"{app_id}_"
+    for d in dirs:
+        base = os.path.basename(d)
+        slug_part = base[len(prefix):] if base.startswith(prefix) else base
+        dir_tokens = _company_slug_tokens(slug_part)
+        if not dir_tokens:
+            continue
+        if comp_tokens[0] == dir_tokens[0] or any(t in dir_tokens for t in comp_tokens[:2]):
+            return d
+    return None
+
+
+def find_application_pdfs(app_id: int, company: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
     """Findet die maßgeschneiderten PDFs für diese ID oder nutzt die Master-PDFs als Fallback."""
     master_dir, out_base_dir = _get_apply_dirs()
     cv_pdf = None
     cover_pdf = None
 
-    pattern = os.path.join(out_base_dir, f"{app_id}_*")
-    dirs = glob.glob(pattern)
-    if dirs:
-        target_dir = dirs[0]
+    target_dir = _find_output_dir(app_id, out_base_dir, company=company)
+    if target_dir:
         cvs = glob.glob(os.path.join(target_dir, "*CV*.pdf"))
         covers = glob.glob(os.path.join(target_dir, "*Anschreiben*.pdf"))
         if cvs:
@@ -130,14 +162,12 @@ def find_application_pdfs(app_id: int) -> Tuple[Optional[str], Optional[str]]:
     return cv_pdf, cover_pdf
 
 
-def load_cover_letter_text(app_id: int) -> str:
+def load_cover_letter_text(app_id: int, company: Optional[str] = None) -> str:
     """Lädt den Klartext des Anschreibens (aus cover_letter.txt oder extrahiert aus der .tex-Datei)."""
     _, out_base_dir = _get_apply_dirs()
-    pattern = os.path.join(out_base_dir, f"{app_id}_*")
-    dirs = glob.glob(pattern)
-    if not dirs:
+    target_dir = _find_output_dir(app_id, out_base_dir, company=company)
+    if not target_dir:
         return ""
-    target_dir = dirs[0]
 
     txt_path = os.path.join(target_dir, "cover_letter.txt")
     if os.path.exists(txt_path):

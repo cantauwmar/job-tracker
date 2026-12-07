@@ -185,6 +185,11 @@ def delete_application(app_id: int, session: Session = Depends(db.get_db)):
 
     session.delete(db_app)
     session.commit()
+    if get_active_apply_id() == app_id and os.path.exists(ACTIVE_APPLY_FILE):
+        try:
+            os.remove(ACTIVE_APPLY_FILE)
+        except OSError:
+            pass
 
     return None
 
@@ -539,11 +544,25 @@ def select_active_apply_kit(app_id: int, session: Session = Depends(db.get_db)):
     return _build_apply_kit_payload(db_app)
 
 
+def _find_pdfs_for_app(app_id: int, company: Optional[str] = None):
+    try:
+        return find_application_pdfs(app_id, company=company)
+    except TypeError:
+        return find_application_pdfs(app_id)
+
+
+def _load_cover_for_app(app_id: int, company: Optional[str] = None) -> str:
+    try:
+        return load_cover_letter_text(app_id, company=company)
+    except TypeError:
+        return load_cover_letter_text(app_id)
+
+
 def _build_apply_kit_payload(db_app: db.Application) -> dict:
     import re
     profile = load_profile()
-    cv_pdf, cover_pdf = find_application_pdfs(db_app.id)
-    cover_text = load_cover_letter_text(db_app.id)
+    cv_pdf, cover_pdf = _find_pdfs_for_app(db_app.id, db_app.company)
+    cover_text = _load_cover_for_app(db_app.id, db_app.company)
 
     # Gehaltsvorstellung ableiten: konkreter Stundenlohn oder oberes Ende der Schätzung, Fallback 18 €/h
     wage_num = 18.0
@@ -793,7 +812,7 @@ def create_mail_draft_endpoint(
 
     sender_name = profile.get("name") or "Bewerbung"
     subject = (req.subject if req and req.subject else "").strip() or f"Bewerbung als {db_app.position} – {sender_name}"
-    body = load_cover_letter_text(app_id)
+    body = _load_cover_for_app(app_id, db_app.company)
     if not body:
         body = (
             f"Sehr geehrte Damen und Herren,\n\n"
@@ -801,7 +820,7 @@ def create_mail_draft_endpoint(
             f"Mit freundlichen Grüßen\n{sender_name}"
         )
 
-    cv_pdf, _ = find_application_pdfs(app_id)
+    cv_pdf, _ = _find_pdfs_for_app(app_id, db_app.company)
     attachments = [cv_pdf] if cv_pdf and os.path.isfile(cv_pdf) else []
     draft_created = False
     draft_id = None
