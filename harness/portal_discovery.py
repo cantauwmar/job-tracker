@@ -282,15 +282,23 @@ Verfügbare Portal-Familien (wähle 5 bis 7 verschiedene aus diesen exakten Name
 
 Gib pro Portal einen breiten, treffenden deutschen `role_query` an (z.B. "Werkstudent Informatik" oder "Pflegefachkraft" oder "Sachbearbeiter"), damit möglichst viele relevante Treffer gefunden werden."""
 
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=PortalPlanSchema,
-                temperature=0.15,
-            ),
-        )
+        response = None
+        for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=PortalPlanSchema,
+                        temperature=0.15,
+                    ),
+                )
+                break
+            except Exception:
+                continue
+        if response is None:
+            return build_fallback_platforms(target_roles, location)
         plan = PortalPlanSchema.model_validate_json(response.text)
         seen_ids = set()
         built: List[Dict[str, Any]] = []
