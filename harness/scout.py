@@ -86,6 +86,14 @@ class JobEvaluation(BaseModel):
     location: Optional[str]         # z.B. "Berlin" oder "Remote"
     reason: str                     # Begründung der Kriterienprüfung
 
+
+class BatchJobEvaluationItem(JobEvaluation):
+    idx: int                        # 0-basierter Index der Stelle im Batch
+
+
+class BatchJobEvaluationResponse(BaseModel):
+    results: List[BatchJobEvaluationItem]
+
 # 3. Hilfsfunktionen: Normalisierung & Persistenter Seen-Cache
 def normalize_text(text: str) -> str:
     """Normalisiert Strings (Kleinschreibung, Sonderzeichen entfernen) für Signaturvergleich"""
@@ -169,9 +177,7 @@ def load_profile() -> dict:
 
 
 # 4. LLM-Bewertungsfunktion mit Fallback-Kaskade & scharfem Informatik-Filter
-def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation]:
-    settings = settings or {}
-    profile = load_profile()
+def _build_eval_criteria(settings: dict, profile: dict) -> str:
     candidate_name = profile.get("first_name") or "den Kandidaten"
     degree = profile.get("degree") or "Informatik-Student"
     university = profile.get("university") or "einer Universität"
@@ -187,9 +193,9 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
     if semester_info and not allow_dual:
         dual_rule = f"\n    5. Duales Studium / Ausbildung:\n       - Kandidat:in ist bereits immatrikuliert ({semester_info}) und sucht KEIN neues Studium/Ausbildung -> 'Duales Studium' oder 'Ausbildung' SOFORT ABLEHNEN (is_match = false)!"
 
-    prompt = f"""
+    return f"""
     Du bist ein extrem sorgfältiger Bewerbungs-Scout für {candidate_name}, studierend im Studiengang {degree} an der {university}.
-    Prüfe die folgende Stellenanzeige objektiv und entscheide, ob es sich um einen passenden Job handelt.
+    Prüfe die Stellenanzeige(n) objektiv und entscheide, ob es sich um einen passenden Job handelt.
 
     KANDIDATEN-PROFIL:
     - Studiengang: {degree}, {university}.
@@ -215,10 +221,10 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
     FELD-EXTRAKTION (WICHTIG):
     - hourly_wage: Falls irgendwo im Text ein konkreter Stundenlohn steht (z.B. "17 Euro pro Stunde", "18,50 €/h"), trage exakt die Zahl als Float (17.0) ein!
     - hours_per_week: Extrahiere die Wochenstunden als Textstring (z.B. "10–20" oder "15–20" oder "20").
-
-    Stellenanzeige:
-    {raw_text}
     """
+
+
+def _generate_with_fallback(prompt: str, response_schema, profile: dict):
     active_client = _get_client()
     safe_prompt = PiiVault(profile).scrub(prompt)
     for model_name in CANDIDATE_MODELS:
@@ -228,10 +234,10 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
                 contents=safe_prompt,
                 config={
                     "response_mime_type": "application/json",
-                    "response_schema": JobEvaluation
-                }
+                    "response_schema": response_schema,
+                },
             )
-            return JobEvaluation.model_validate_json(response.text)
+            return response_schema.model_validate_json(response.text)
         except Exception as e:
             err_msg = str(e)
             if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
@@ -245,6 +251,48 @@ def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation
                 print(f"[WARN] {model_name} Hinweis ({type(e).__name__}). Versuche Fallback...")
             continue
     return None
+
+
+def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation]:
+    settings = settings or {}
+    profile = load_profile()
+    criteria = _build_eval_criteria(settings, profile)
+    prompt = f"{criteria}\n\n    Stellenanzeige:\n    {raw_text}\n    "
+    return _generate_with_fallback(prompt, JobEvaluation, profile)
+
+
+def evaluate_jobs_batch(raw_texts: List[str], settings: dict = None) -> List[Optional[JobEvaluation]]:
+    """Bewertet mehrere Stellenanzeigen in einem einzigen API-Call (mit Einzel-Fallback bei fehlenden Indizes)."""
+    if not raw_texts:
+        return []
+    if len(raw_texts) == 1:
+        return [evaluate_job(raw_texts[0], settings=settings)]
+
+    settings = settings or {}
+    profile = load_profile()
+    criteria = _build_eval_criteria(settings, profile)
+    blocks = []
+    for i, txt in enumerate(raw_texts):
+        blocks.append(f"=== STELLE idx={i} ===\n{txt[:1600]}")
+
+    prompt = (
+        f"{criteria}\n\n"
+        f"Bewerte ALLE {len(raw_texts)} folgenden Stellenanzeigen einzeln. "
+        f"Gib in `results` für jeden Index idx (0 bis {len(raw_texts) - 1}) exakt ein Ergebnis-Objekt zurück.\n\n"
+        + "\n\n".join(blocks)
+    )
+    parsed = _generate_with_fallback(prompt, BatchJobEvaluationResponse, profile)
+    out: List[Optional[JobEvaluation]] = [None] * len(raw_texts)
+    if parsed and getattr(parsed, "results", None):
+        for item in parsed.results:
+            if 0 <= item.idx < len(raw_texts) and out[item.idx] is None:
+                out[item.idx] = JobEvaluation(**item.model_dump(exclude={"idx"}))
+
+    # Einzel-Fallback für fehlende Indizes (z.B. falls Batch-Antwort unvollständig oder fehlgeschlagen)
+    for i, res in enumerate(out):
+        if res is None:
+            out[i] = evaluate_job(raw_texts[i], settings=settings)
+    return out
 
 # 5. Tracker API & Benachrichtigung
 def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
@@ -814,7 +862,10 @@ def main():
     evaluated_count = 0
     prefiltered_count = 0
     new_job_snippets: List[str] = []
+    pending_evals: List[dict] = []
 
+    allow_dual = any(k in (settings.get("target_roles") or "").lower() for k in ("dual", "ausbildung"))
+    queued_sigs: Set[str] = set()
     for job in jobs:
         url = job.get("link", "").strip()
         title = job.get("title", "").strip()
@@ -826,14 +877,14 @@ def main():
 
         # Stufe 1b Filter: Exakte Firma+Titel Signatur prüfen (keine blinden Titel-Substrings über fremde Firmen)
         raw_company = (job.get("company") or "").strip()
-        if raw_company and create_job_signature(raw_company, title) in seen_signatures:
+        raw_sig = create_job_signature(raw_company, title) if raw_company else ""
+        if raw_sig and (raw_sig in seen_signatures or raw_sig in queued_sigs):
             print(f"Überspringe Portal-Duplikat: {raw_company} - {title[:50]}...")
             if url:
                 seen_urls.add(url)
             continue
 
         # Stufe 1c Filter: Deterministischer Regex-Pre-Filter (0 ms, spart LLM-Quota)
-        allow_dual = any(k in (settings.get("target_roles") or "").lower() for k in ("dual", "ausbildung"))
         passed, reject_reason = pre_filter_job(
             title=title,
             description=job.get("description", ""),
@@ -847,47 +898,56 @@ def main():
                 seen_urls.add(url)
             continue
 
-        print(f"\n[{source}] Prüfe neue Stelle mit Gemini: {title[:55]}...")
-        raw_text = f"Titel: {title}\nQuelle: {source}\nLink: {url}\nBeschreibung:\n{job.get('description', '')}"
+        if url:
+            seen_urls.add(url)
+        if raw_sig:
+            queued_sigs.add(raw_sig)
 
+        raw_text = f"Titel: {title}\nQuelle: {source}\nLink: {url}\nBeschreibung:\n{job.get('description', '')}"
+        pending_evals.append({"url": url, "title": title, "source": source, "raw_text": raw_text})
+
+    BATCH_SIZE = 8
+    for batch_start in range(0, len(pending_evals), BATCH_SIZE):
+        batch = pending_evals[batch_start:batch_start + BATCH_SIZE]
+        print(f"\n[BATCH] Bewerte {len(batch)} neue Stellen gleichzeitig mit Gemini ({batch_start + 1}-{batch_start + len(batch)}/{len(pending_evals)})...")
         try:
-            evaluated_count += 1
-            evaluation = evaluate_job(raw_text, settings=settings)
+            evaluated_count += len(batch)
+            evaluations = evaluate_jobs_batch([item["raw_text"] for item in batch], settings=settings)
+        except Exception as e:
+            print(f"[WARN] Unerwarteter Batch-Fehler bei Bewertung: {e}")
+            continue
+
+        for item, evaluation in zip(batch, evaluations):
+            url = item["url"]
+            source = item["source"]
+            raw_text = item["raw_text"]
             if not evaluation:
-                print(f"[WARN] Konnte Stelle nicht bewerten (Modelle temporär nicht erreichbar). Überspringe.")
+                print(f"[WARN] Konnte Stelle nicht bewerten ({item['title'][:45]}). Überspringe.")
                 continue
 
-            # Signatur aus vom Modell extrahierter Firma + Rolle
             sig = create_job_signature(evaluation.company, evaluation.position)
-
-            # Stufe 2 Filter: Wurde diese Stelle bereits über ein anderes Portal gespeichert?
             if sig in seen_signatures:
                 print(f"Portal-Duplikat erkannt für {evaluation.company} - {evaluation.position}.")
                 if url:
                     seen_urls.add(url)
                 continue
 
-            # Zu Caches hinzufügen
             if url:
                 seen_urls.add(url)
             if sig:
                 seen_signatures.add(sig)
 
-            # Entscheidung verarbeiten
             if evaluation.is_match:
-                print(f"[MATCH] {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} EUR/h)")
+                print(f"[MATCH] [{source}] {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} EUR/h)")
                 print(f"   Grund: {evaluation.reason}")
                 save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
                 new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
                 new_matches += 1
             else:
-                print(f"[NO-MATCH] Kein Match: {evaluation.reason[:75]}...")
+                print(f"[NO-MATCH] [{source}] {evaluation.position[:45]}: {evaluation.reason[:70]}...")
 
-            # Free-Tier Pacing: 3 Sekunden Pause zwischen API-Calls gegen 429 Rate-Limits
-            time.sleep(3)
-
-        except Exception as e:
-            print(f"[WARN] Unerwarteter Fehler bei Bewertung: {e}")
+        if batch_start + BATCH_SIZE < len(pending_evals):
+            time.sleep(2)
 
     # Cache dauerhaft speichern & fehlende Skills aus neuen Stellen per LLM-Batch ergänzen
     seen_cache["urls"] = list(seen_urls)
