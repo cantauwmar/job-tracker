@@ -55,8 +55,8 @@ def _build_client(api_key: Optional[str] = None):
     return genai.Client(
         api_key=key,
         http_options=HttpOptions(
-            timeout=10000,
-            retry_options=HttpRetryOptions(attempts=1)
+            timeout=25000,
+            retry_options=HttpRetryOptions(attempts=2)
         )
     )
 
@@ -70,9 +70,9 @@ def _get_client():
     return client
 
 
-# Schneller Client mit 10s Deadline & Fallback-Kaskade gegen 503/Hänger
+# Schneller Client mit 25s Deadline & 3-Modell-Fallback-Kaskade gegen 503/Hänger
 client = _build_client()
-CANDIDATE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+CANDIDATE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
 
 # 2. Pydantic-Schema für die LLM-Auswertung
 class JobEvaluation(BaseModel):
@@ -177,50 +177,70 @@ def load_profile() -> dict:
 
 
 # 4. LLM-Bewertungsfunktion mit Fallback-Kaskade & scharfem Informatik-Filter
+def _is_student_search(settings: dict, profile: dict) -> bool:
+    roles_low = (settings.get("target_roles") or "").lower()
+    if any(k in roles_low for k in ("vollzeit", "full-time", "fulltime", "festanstellung", "fachkraft", "berufserfahren", "senior")):
+        return False
+    if (profile.get("semester") or "").strip():
+        return True
+    return any(k in roles_low for k in ("werkstudent", "working student", "praktik", "student", "hiwi", "minijob"))
+
+
 def _build_eval_criteria(settings: dict, profile: dict) -> str:
     candidate_name = profile.get("first_name") or "den Kandidaten"
-    degree = profile.get("degree") or "Informatik-Student"
-    university = profile.get("university") or "einer Universität"
+    degree = (profile.get("degree") or "").strip() or "Berufseinsteiger / Fachkraft"
+    university = (profile.get("university") or "").strip()
+    edu_line = f"{degree} ({university})" if university else degree
 
     min_wage = settings.get("min_hourly_wage", 16.5)
-    target_roles = settings.get("target_roles", "Informatik, Softwareentwicklung, Web Development, Data Science, QA/Testing, IT-Support")
-    forbidden = settings.get("forbidden_fields", "Germanistik, Jura, Medizin, Pflege, Call Center, Telesales, Rezeption, reines Text-Lektorat")
-    location = settings.get("location", "Berlin oder Remote")
+    target_roles = (settings.get("target_roles") or "").strip() or "Werkstudent, Praktikum, Einstiegsposition"
+    forbidden = (settings.get("forbidden_fields") or "").strip() or "Call Center, Telesales, unbezahlte Praktika"
+    location = (settings.get("location") or "").strip() or "Deutschland oder Remote"
 
+    student_mode = _is_student_search(settings, profile)
     semester_info = (profile.get("semester") or "").strip()
     allow_dual = any(k in target_roles.lower() for k in ("dual", "ausbildung"))
+
+    time_model = (
+        "Werkstudent (10–20h/Woche), Praktikum oder flexible studentische Nebentätigkeit"
+        if student_mode
+        else "Passendes Arbeitszeitmodell (Vollzeit, Teilzeit oder flexibel laut Ausschreibung)"
+    )
+    senior_rule = (
+        "\n    3. Vollzeit- oder Senior-Positionen:\n       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder reine 40h/Woche Vollzeitstellen -> KEIN Match."
+        if student_mode
+        else ""
+    )
     dual_rule = ""
     if semester_info and not allow_dual:
-        dual_rule = f"\n    5. Duales Studium / Ausbildung:\n       - Kandidat:in ist bereits immatrikuliert ({semester_info}) und sucht KEIN neues Studium/Ausbildung -> 'Duales Studium' oder 'Ausbildung' SOFORT ABLEHNEN (is_match = false)!"
+        dual_rule = f"\n    - Duales Studium / Ausbildung: Kandidat:in ist bereits immatrikuliert ({semester_info}) und sucht KEIN neues Studium/Ausbildung -> 'Duales Studium' oder 'Ausbildung' SOFORT ABLEHNEN (is_match = false)!"
 
     return f"""
-    Du bist ein extrem sorgfältiger Bewerbungs-Scout für {candidate_name}, studierend im Studiengang {degree} an der {university}.
-    Prüfe die Stellenanzeige(n) objektiv und entscheide, ob es sich um einen passenden Job handelt.
+    Du bist ein sorgfältiger Bewerbungs-Scout für {candidate_name} (Hintergrund: {edu_line}).
+    Prüfe die Stellenanzeige(n) objektiv und entscheide, ob sie zu den gesuchten Rollen und dem Profil passen.
 
     KANDIDATEN-PROFIL:
-    - Studiengang: {degree}, {university}.
-    - Gesuchte Aufgabenbereiche: {target_roles}.
-    - Zeitmodell: Werkstudent (10–20h/Woche) oder flexible studentische Nebentätigkeit.
+    - Hintergrund / Abschluss: {edu_line}.
+    - Gesuchte Rollen & Aufgabenbereiche: {target_roles}.
+    - Zeitmodell: {time_model}.
     - Standort: {location}.
 
-    STRIKTE AUSSCHLUSS-REGELN (is_match = false):
-    1. Fachfremde Studiengänge gefordert:
-       - Wenn die Stelle explizit {forbidden} verlangt, ist das KEIN Match!
-       - ACHTUNG BEI KI-JOBS: Wenn ein Job "KI-Texting", "KI-Prompting" oder "KI-Training" heißt, aber explizit Germanistik, Linguistik oder Jura fordert und nur reines Texten/Lektorieren beinhaltet -> SOFORT ABLEHNEN (is_match = false)!
-    2. Nicht-technische Aushilfstätigkeiten:
-       - Call Center, Telefonie/Telesales, Rezeption in Arztpraxen/Hotels, Kellnern/Gastronomie, Flyerverteilung, reines Lektorat -> KEIN Match.
-    3. Vollzeit- oder Senior-Positionen:
-       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder 40h/Woche Vollzeitstellen -> KEIN Match.
+    AUSSCHLUSS-REGELN (is_match = false):
+    1. Explizit ausgeschlossene Bereiche:
+       - Wenn die Stelle klar zu den ausgeschlossenen Bereichen ({forbidden}) gehört -> KEIN Match!
+    2. Völlig fachfremde Stellen:
+       - Stellen, die thematisch gar nichts mit den gesuchten Rollen ({target_roles}) zu tun haben -> KEIN Match.{senior_rule}
     4. Schlechter Stundenlohn:
        - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.{dual_rule}
 
     MATCH-BEDINGUNGEN (is_match = true):
-    - Werkstudentenstellen im Bereich Softwareentwicklung, Web/Backend/Frontend, Data Engineering/Science, IT-Support/Helpdesk, QA/Testing, Cloud/Sysadmin, oder KI-Entwicklung mit echtem Coding.
-    - Falls KEIN Stundenlohn im Text steht (Standard bei ca. 80% der Werkstudentenstellen), setze hourly_wage = None, gib bei estimated_wage eine realistische Spanne an (z.B. "17–20 €/h") und schließe die Stelle NICHT aus.
+    - Die Stelle passt thematisch zu den gesuchten Rollen ({target_roles}) und dem Standort ({location} bzw. Remote).
+    - Sei nicht übertrieben streng: Wenn Titel und Beschreibung gut zu mindestens einem der gesuchten Bereiche passen und keine Ausschlussregel greift, setze is_match = true!
+    - Falls KEIN Stundenlohn im Text steht (Standard bei den meisten Stellenanzeigen), setze hourly_wage = None, gib bei estimated_wage eine realistische Spanne an (z.B. "17–20 €/h") und schließe die Stelle NICHT aus.
 
     FELD-EXTRAKTION (WICHTIG):
     - hourly_wage: Falls irgendwo im Text ein konkreter Stundenlohn steht (z.B. "17 Euro pro Stunde", "18,50 €/h"), trage exakt die Zahl als Float (17.0) ein!
-    - hours_per_week: Extrahiere die Wochenstunden als Textstring (z.B. "10–20" oder "15–20" oder "20").
+    - hours_per_week: Extrahiere die Wochenstunden als Textstring (z.B. "10–20", "20" oder "40").
     """
 
 
@@ -864,7 +884,10 @@ def main():
     new_job_snippets: List[str] = []
     pending_evals: List[dict] = []
 
-    allow_dual = any(k in (settings.get("target_roles") or "").lower() for k in ("dual", "ausbildung"))
+    profile_for_filter = load_profile()
+    target_roles_str = settings.get("target_roles") or ""
+    student_mode = _is_student_search(settings, profile_for_filter)
+    allow_dual = any(k in target_roles_str.lower() for k in ("dual", "ausbildung"))
     queued_sigs: Set[str] = set()
     for job in jobs:
         url = job.get("link", "").strip()
@@ -890,6 +913,8 @@ def main():
             description=job.get("description", ""),
             company=job.get("company", ""),
             allow_dual_study=allow_dual,
+            target_roles=target_roles_str,
+            is_student=student_mode,
         )
         if not passed:
             prefiltered_count += 1
