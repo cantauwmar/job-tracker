@@ -339,9 +339,11 @@ def pre_filter_job(
     description: str = "",
     company: str = "",
     allow_dual_study: bool = False,
+    target_roles: str = "",
+    is_student: bool = True,
 ) -> Tuple[bool, Optional[str]]:
     """
-    Prüft Roh-Inserate lokal vor dem Gemini-Aufruf.
+    Prüft Roh-Inserate lokal vor dem Gemini-Aufruf (branchenoffen anhand target_roles & is_student).
     Gibt (True, None) zurück wenn das Inserat geprüft werden soll,
     oder (False, Ablehnungsgrund) bei klaren Fehlalarmen.
     """
@@ -352,22 +354,30 @@ def pre_filter_job(
     if PREFILTER_INITIATIV_RX.search(clean_title):
         return False, "Initiativbewerbung / Talentpool"
 
+    roles_low = (target_roles or "").lower()
     if not allow_dual_study and PREFILTER_DUAL_RX.search(clean_title):
         return False, "Duales Studium / Ausbildung (nicht gesucht)"
 
     has_student_marker = bool(PREFILTER_STUDENT_RX.search(clean_title))
 
-    if PREFILTER_SENIOR_RX.search(clean_title) and not has_student_marker:
+    allow_senior = (not is_student) or any(k in roles_low for k in ("senior", "lead", "head", "director", "manager"))
+    if not allow_senior and PREFILTER_SENIOR_RX.search(clean_title) and not has_student_marker:
         return False, "Senior-/Führungsposition ohne Studentenbezug"
 
-    if PREFILTER_APPRENTICE_RX.search(clean_title) and not has_student_marker:
+    if not allow_dual_study and PREFILTER_APPRENTICE_RX.search(clean_title) and not has_student_marker:
         return False, "Klassische Berufsausbildung / Schülerpraktikum"
 
-    if PREFILTER_OFFTOPIC_TITLE_RX.search(clean_title):
-        return False, "Fachfremde Tätigkeit (Gastronomie/Pflege/Callcenter/Logistik)"
+    # Branchen-Offtopic-Filter nur anwenden, wenn der Treffer nicht selbst in target_roles gesucht wird
+    offtopic_match = PREFILTER_OFFTOPIC_TITLE_RX.search(clean_title)
+    if offtopic_match:
+        matched_word = offtopic_match.group(0).lower()
+        stem = matched_word[:5]
+        if not roles_low or (matched_word not in roles_low and stem not in roles_low):
+            if is_student or not roles_low:
+                return False, "Fachfremde Tätigkeit (Gastronomie/Pflege/Callcenter/Logistik)"
 
-    if PREFILTER_RATER_TRAP_RX.search(clean_title):
-        return False, "Reines KI-Text-Rating / Lektorat ohne Engineering-Bezug"
+    if PREFILTER_RATER_TRAP_RX.search(clean_title) and not any(k in roles_low for k in ("texter", "lektor", "redaktion", "content")):
+        return False, "Reines KI-Text-Rating / Lektorat ohne Fachbezug"
 
     return True, None
 

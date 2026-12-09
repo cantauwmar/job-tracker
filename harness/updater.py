@@ -71,14 +71,28 @@ def _is_updatable_path(rel_path: str) -> bool:
     return norm in ALLOWED_EXACT or any(norm.startswith(p) for p in ALLOWED_PREFIXES)
 
 
-def get_local_version() -> str:
-    if os.path.isfile(VERSION_FILE):
+def _get_target_branch() -> str:
+    env_branch = (os.getenv("CAAT_UPDATE_BRANCH") or "").strip()
+    if env_branch:
+        return env_branch
+    git_dir = os.path.join(BASE_DIR, ".git")
+    if os.path.isdir(git_dir):
         try:
-            val = open(VERSION_FILE, "r", encoding="utf-8").read().strip()
-            if val:
-                return val
-        except OSError:
+            br = subprocess.check_output(
+                ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                cwd=BASE_DIR,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=3,
+            ).strip()
+            if br and br != "HEAD":
+                return br
+        except Exception:
             pass
+    return "main"
+
+
+def get_local_version() -> str:
     git_dir = os.path.join(BASE_DIR, ".git")
     if os.path.isdir(git_dir):
         try:
@@ -93,13 +107,22 @@ def get_local_version() -> str:
                 return out
         except Exception:
             pass
+    if os.path.isfile(VERSION_FILE):
+        try:
+            val = open(VERSION_FILE, "r", encoding="utf-8").read().strip()
+            if val:
+                return val
+        except OSError:
+            pass
     return "unknown"
 
 
 def check_for_updates(timeout: int = 6) -> Dict[str, Any]:
     local_sha = get_local_version()
+    branch = _get_target_branch()
+    commit_api = f"https://api.github.com/repos/{DEFAULT_REPO}/commits/{branch}"
     req = urllib.request.Request(
-        GITHUB_COMMIT_API,
+        commit_api,
         headers={"User-Agent": "CAAT-Updater/1.0", "Accept": "application/vnd.github+json"},
     )
     try:
@@ -110,6 +133,7 @@ def check_for_updates(timeout: int = 6) -> Dict[str, Any]:
         update_available = bool(remote_sha and local_sha != remote_sha)
         return {
             "ok": True,
+            "branch": branch,
             "update_available": update_available,
             "local_sha": local_sha,
             "local_short": local_sha[:7] if local_sha != "unknown" else "lokal",
@@ -120,6 +144,7 @@ def check_for_updates(timeout: int = 6) -> Dict[str, Any]:
     except Exception as e:
         return {
             "ok": False,
+            "branch": branch,
             "update_available": False,
             "local_sha": local_sha,
             "local_short": local_sha[:7] if local_sha != "unknown" else "lokal",
@@ -130,8 +155,10 @@ def check_for_updates(timeout: int = 6) -> Dict[str, Any]:
 def apply_update(timeout: int = 30) -> Dict[str, Any]:
     check = check_for_updates(timeout=10)
     remote_sha = check.get("remote_sha") or ""
+    branch = check.get("branch") or _get_target_branch()
+    archive_zip = f"https://github.com/{DEFAULT_REPO}/archive/refs/heads/{branch}.zip"
 
-    req = urllib.request.Request(GITHUB_ARCHIVE_ZIP, headers={"User-Agent": "CAAT-Updater/1.0"})
+    req = urllib.request.Request(archive_zip, headers={"User-Agent": "CAAT-Updater/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         zip_bytes = resp.read()
 
