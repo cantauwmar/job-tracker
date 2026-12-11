@@ -7,6 +7,20 @@ _PHONE_RX = re.compile(r"(?:\+\d{1,3}[\s./-]?)?(?:\(0\)|0)?(?:\d[\s./-]?){8,14}\
 _IBAN_RX = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b")
 _BIRTHDATE_RX = re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:19\d{2}|20[01]\d)\b")
 _URL_PROFILE_RX = re.compile(r"https?://(?:www\.)?(?:linkedin\.com/in|xing\.com/profile|github\.com)/[A-Za-z0-9._-]+/?", re.IGNORECASE)
+_ZIP_CITY_RX = re.compile(r"\b\d{5}\s+[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ-]+(?:\s+[A-ZÄÖÜ][a-zäöüß-]+)?\b")
+_STREET_RX = re.compile(
+    r"\b[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ.-]+(?:\s+[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ.-]+){0,2}"
+    r"\s*(?:straße|strasse|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee|pfad|stieg)"
+    r"\s+\d+[a-zA-Z]?(?:\s*[-/]\s*\d+[a-zA-Z]?)?\b",
+    re.IGNORECASE,
+)
+
+_CV_HEADER_STOPWORDS = {
+    "lebenslauf", "curriculum", "vitae", "resume", "résumé", "profil", "profile",
+    "kontakt", "contact", "bewerbung", "application", "übersicht", "summary",
+    "berufserfahrung", "experience", "ausbildung", "education", "studium",
+    "kenntnisse", "skills", "fähigkeiten", "sprachen", "languages", "zertifikate",
+}
 
 
 class PiiVault:
@@ -42,6 +56,7 @@ class PiiVault:
             ("address", "ADRESSE"),
             ("street", "STRASSE"),
             ("zip_city", "PLZ_ORT"),
+            ("zip", "PLZ"),
             ("place_of_birth", "GEBURTSORT"),
             ("github_url", "PROFIL_LINK"),
             ("portfolio_url", "PROFIL_LINK"),
@@ -49,6 +64,13 @@ class PiiVault:
         ]
         city_low = (profile.get("city") or "").strip().lower()
         entries: List[Tuple[str, str]] = []
+        zip_val = str(profile.get("zip") or "").strip()
+        city_val = str(profile.get("city") or "").strip()
+        if zip_val and city_val:
+            entries.append((f"{zip_val} {city_val}", "PLZ_ORT"))
+        street_val = str(profile.get("street") or "").strip()
+        if street_val and zip_val and city_val:
+            entries.append((f"{street_val}, {zip_val} {city_val}", "ADRESSE"))
         for key, label in field_labels:
             val = profile.get(key)
             if isinstance(val, str):
@@ -61,10 +83,45 @@ class PiiVault:
         entries.sort(key=lambda item: -len(item[0]))
         self._profile_literals = entries
 
+    def seed_from_cv_header(self, cv_text: str):
+        """Erkennt beim ersten CV-Upload (vor Profil-Save) Name/Adresse im Kopfbereich des CVs."""
+        if not cv_text:
+            return
+        extra: List[Tuple[str, str]] = []
+        lines = [ln.strip() for ln in cv_text.splitlines()[:10] if ln.strip()]
+        for ln in lines[:4]:
+            low = ln.lower()
+            if any(sw in low for sw in _CV_HEADER_STOPWORDS) or "@" in ln or any(ch.isdigit() for ch in ln):
+                continue
+            # Typische Namenszeile: 2-4 Wörter, Großbuchstaben-Initialen, keine Satzzeichen
+            clean_ln = re.sub(r"^(?:name\s*:|bewerber\s*:)\s*", "", ln, flags=re.IGNORECASE).strip()
+            words = clean_ln.split()
+            if 2 <= len(words) <= 4 and all(re.match(r"^[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ'-]{1,}$", w) for w in words):
+                extra.append((clean_ln, "KANDIDAT_NAME"))
+                extra.append((words[0], "KANDIDAT_VORNAME"))
+                extra.append((words[-1], "KANDIDAT_NACHNAME"))
+                break
+        if extra:
+            seen = {lit.lower() for lit, _ in self._profile_literals}
+            for lit, lbl in extra:
+                if lit.lower() not in seen:
+                    self._profile_literals.append((lit, lbl))
+                    seen.add(lit.lower())
+            self._profile_literals.sort(key=lambda item: -len(item[0]))
+
     def scrub(self, text: str) -> str:
         if not text:
             return text
         out = text
+
+        # Zuerst strukturierte PII (E-Mail, URLs, Adressen), damit Vor-/Nachnamen keine E-Mails zerreißen
+        for rx, label in (
+            (_EMAIL_RX, "EMAIL"),
+            (_IBAN_RX, "IBAN"),
+            (_URL_PROFILE_RX, "PROFIL_LINK"),
+            (_BIRTHDATE_RX, "GEBURTSDATUM"),
+        ):
+            out = rx.sub(lambda m, lbl=label: self._next_token(lbl, m.group(0)), out)
 
         for literal, label in self._profile_literals:
             tok = self._next_token(label, literal)
@@ -72,10 +129,8 @@ class PiiVault:
             out = re.compile(pat, re.IGNORECASE).sub(tok, out)
 
         for rx, label in (
-            (_EMAIL_RX, "EMAIL"),
-            (_IBAN_RX, "IBAN"),
-            (_URL_PROFILE_RX, "PROFIL_LINK"),
-            (_BIRTHDATE_RX, "GEBURTSDATUM"),
+            (_STREET_RX, "STRASSE"),
+            (_ZIP_CITY_RX, "PLZ_ORT"),
         ):
             out = rx.sub(lambda m, lbl=label: self._next_token(lbl, m.group(0)), out)
 

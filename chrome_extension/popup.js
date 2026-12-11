@@ -1236,6 +1236,171 @@ async function attachPdfsToTab(tabId, kit) {
 
 let detectedMailtoTarget = null;
 
+function collectOpenQuestionsInPage() {
+  const results = [];
+  const seen = new Set();
+
+  function walkAll(selector, root = document) {
+    const out = [];
+    const walk = (node) => {
+      if (!node || !node.querySelectorAll) return;
+      for (const el of node.querySelectorAll(selector)) {
+        if (!seen.has(el)) {
+          seen.add(el);
+          out.push(el);
+        }
+      }
+      for (const el of node.querySelectorAll("*")) {
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    walk(root);
+    return out;
+  }
+
+  function isVisible(el) {
+    if (!el || el.disabled || el.readOnly || el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+    try {
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
+      if (document.documentElement.getBoundingClientRect().width > 0) {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 1 || r.height <= 1 || r.left < -999 || r.top < -999) return false;
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function cleanText(node) {
+    if (!node) return "";
+    return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function extractQuestionForField(el) {
+    const root = el.getRootNode ? el.getRootNode() : document;
+    const id = el.id || "";
+    if (id && root.querySelector) {
+      try {
+        const lbl = root.querySelector(`label[for="${CSS.escape(id)}"]`);
+        if (lbl) {
+          const t = cleanText(lbl);
+          if (t.length >= 6) return t;
+        }
+      } catch (e) {}
+    }
+    const closestLbl = el.closest ? el.closest("label") : null;
+    if (closestLbl) {
+      const clone = closestLbl.cloneNode(true);
+      clone.querySelectorAll("input, textarea, select").forEach((n) => n.remove());
+      const t = cleanText(clone);
+      if (t.length >= 6) return t;
+    }
+    const ariaLblBy = el.getAttribute("aria-labelledby");
+    if (ariaLblBy) {
+      const parts = ariaLblBy.split(/\s+/).map((refId) => {
+        const target = (root.getElementById ? root.getElementById(refId) : null) || document.getElementById(refId);
+        return cleanText(target);
+      }).filter(Boolean);
+      if (parts.join(" ").length >= 6) return parts.join(" ");
+    }
+    const ariaLbl = (el.getAttribute("aria-label") || "").trim();
+    if (ariaLbl.length >= 10) return ariaLbl;
+
+    // Direkt vorangehende Überschrift / Frage im Container suchen (z. B. h1-h4, p, legend, label)
+    let cur = el;
+    for (let depth = 0; depth < 6 && cur; depth++) {
+      let sib = cur.previousElementSibling;
+      let sibSteps = 0;
+      while (sib && sibSteps < 4) {
+        sibSteps++;
+        if (sib.matches && !sib.querySelector("input, textarea, select")) {
+          const t = cleanText(sib);
+          if (t.length >= 8 && t.length <= 360) return t;
+        }
+        sib = sib.previousElementSibling;
+      }
+      const parent = cur.parentElement;
+      if (parent && parent.querySelectorAll("textarea, input:not([type='hidden'])").length <= 1) {
+        const heading = parent.querySelector("h1, h2, h3, h4, legend, label, [role='heading']");
+        if (heading) {
+          const t = cleanText(heading);
+          if (t.length >= 8 && t.length <= 360) return t;
+        }
+      }
+      cur = parent;
+    }
+    const ph = (el.placeholder || "").trim();
+    if (ph.length >= 10) return ph;
+    // Einzel-Frage-Wizard (z.B. join.com / Typeform): einzige sichtbare Textarea -> Hauptüberschrift nutzen
+    if (el.tagName === "TEXTAREA" && document.querySelectorAll("textarea").length === 1) {
+      const h = document.querySelector("form h1, form h2, main h1, main h2, h2, h1");
+      const t = cleanText(h);
+      if (t.length >= 8 && t.length <= 360) return t;
+    }
+    return "";
+  }
+
+  const STANDARD_FIELD_RE = /^(vorname|nachname|name|first\s*name|last\s*name|e-?mail|telefon|phone|mobil|plz|postleitzahl|stadt|city|straße|strasse|adresse|address|land|country|gehalt|salary|linkedin|github|portfolio|website|passwort|password|suche|search)\b/i;
+
+  const candidates = walkAll('textarea, input[type="text"], input:not([type])');
+  let idx = 0;
+  for (const el of candidates) {
+    if (!isVisible(el)) continue;
+    if ((el.value || "").trim().length > 0) continue;
+    const isTextarea = el.tagName === "TEXTAREA";
+    const question = extractQuestionForField(el);
+    if (!question || question.length < 8) continue;
+    if (STANDARD_FIELD_RE.test(question)) continue;
+    if (!isTextarea && !question.includes("?") && question.length < 28) continue;
+
+    // Kurze, nicht-numerische ID (damit PiiVault sie niemals als Telefonnummer pseudonymisiert)
+    const qid = `caat_q_${idx++}`;
+    el.setAttribute("data-caat-qid", qid);
+    const maxLen = el.maxLength && el.maxLength > 0 && el.maxLength < 20000 ? el.maxLength : 0;
+    results.push({ id: qid, question, max_length: maxLen });
+  }
+  return results;
+}
+
+function applyQuestionAnswersInPage(answers) {
+  let filled = 0;
+  function findDeepByQid(qid, root = document) {
+    if (!root || !root.querySelector) return null;
+    const direct = root.querySelector(`[data-caat-qid="${CSS.escape(qid)}"]`);
+    if (direct) return direct;
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) {
+        const hit = findDeepByQid(qid, el.shadowRoot);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  for (const item of answers || []) {
+    if (!item || !item.id || !item.answer) continue;
+    const el = findDeepByQid(item.id);
+    if (!el || (el.value || "").trim().length > 0) continue;
+    el.focus();
+    el.dispatchEvent(new FocusEvent("focus", { bubbles: true, composed: true }));
+    const prevVal = el.value;
+    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    if (setter) setter.call(el, item.answer);
+    else el.value = item.answer;
+    // React 16/17/18 _valueTracker zurücksetzen, damit onChange garantiert feuert
+    if (el._valueTracker) {
+      el._valueTracker.setValue(prevVal);
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    el.dispatchEvent(new FocusEvent("blur", { bubbles: true, composed: true }));
+    el.style.outline = "2px solid #38bdf8";
+    filled++;
+  }
+  return filled;
+}
+
 function detectMailtoInPage() {
   const links = Array.from(document.querySelectorAll('a[href^="mailto:"]'));
   if (links.length === 0) return null;
@@ -1420,6 +1585,67 @@ if (
     }
   };
 
+  const answerQuestionsBtn = document.getElementById("answerQuestionsBtn");
+  if (answerQuestionsBtn) {
+    answerQuestionsBtn.onclick = async () => {
+      const statusEl = document.getElementById("statusMsg");
+      answerQuestionsBtn.disabled = true;
+      answerQuestionsBtn.textContent = "Suche offene Fragen...";
+      statusEl.style.color = "#38bdf8";
+      statusEl.textContent = "Scanne Formular nach offenen Fragen...";
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tab) throw new Error("Kein aktiver Tab gefunden.");
+
+        const scanRes = await chrome.scripting.executeScript({
+          target: { tabId: tab.id, allFrames: true },
+          func: collectOpenQuestionsInPage,
+        });
+        const questions = [];
+        for (const r of scanRes) {
+          if (Array.isArray(r.result)) questions.push(...r.result);
+        }
+        if (questions.length === 0) {
+          statusEl.style.color = "#94a3b8";
+          statusEl.textContent = "Keine leeren offenen Fragefelder gefunden.";
+          return;
+        }
+
+        answerQuestionsBtn.textContent = `Beantworte ${questions.length} Frage(n) (pseudonymisiert)...`;
+        statusEl.textContent = `${questions.length} offene Frage(n) gefunden — generiere Antworten...`;
+
+        const res = await fetch(`${API_BASE}/api/apply-kit/answer-questions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            app_id: activeKit?.app_id || null,
+            questions,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
+
+        const applyRes = await chrome.scripting.executeScript({
+          target: { tabId: tab.id, allFrames: true },
+          func: applyQuestionAnswersInPage,
+          args: [data.answers || []],
+        });
+        let filledCount = 0;
+        for (const r of applyRes) {
+          filledCount += Number(r.result || 0);
+        }
+        statusEl.style.color = "#34d399";
+        statusEl.textContent = `✓ ${filledCount} offene Frage(n) mit KI beantwortet!`;
+      } catch (err) {
+        statusEl.style.color = "#f87171";
+        statusEl.textContent = `Fehler: ${err.message}`;
+      } finally {
+        answerQuestionsBtn.disabled = false;
+        answerQuestionsBtn.innerHTML = 'Offene Fragen mit KI beantworten <kbd class="kbd">Q</kbd>';
+      }
+    };
+  }
+
   document.getElementById("cpEmail").onclick = (e) =>
     copyText(e.target, activeKit?.profile?.apply_email || activeKit?.profile?.email);
   document.getElementById("cpPhone").onclick = (e) =>
@@ -1518,6 +1744,9 @@ if (
     if (k === "f") {
       e.preventDefault();
       document.getElementById("fillBtn")?.click();
+    } else if (k === "q") {
+      e.preventDefault();
+      document.getElementById("answerQuestionsBtn")?.click();
     } else if (k === "m") {
       e.preventDefault();
       document.getElementById("markDoneBtn")?.click();

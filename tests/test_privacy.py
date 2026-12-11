@@ -192,6 +192,31 @@ class TestPrivacyCompliance(unittest.TestCase):
         self.assertIn("14.05.1966", restored)
         self.assertIn("DE89370400440532013000", restored)
 
+    def test_pii_vault_scrubs_first_run_cv_header_and_split_zip_city(self):
+        import sys
+        if str(PROJECT_ROOT) not in sys.path:
+            sys.path.insert(0, str(PROJECT_ROOT))
+        from harness.privacy_guard import PiiVault
+
+        # Fall 1: Frisches System (leeres Profil), Adress-/Namensdaten nur im CV-Text (US-001)
+        raw_cv = (
+            "Sabine Hartmann\n"
+            "Sendlinger Straße 42, 80331 München\n"
+            "sabine.hartmann@example.com | +49 170 1234567\n\n"
+            "Berufserfahrung:\nExam. Pflegekraft seit 2019 in München."
+        )
+        v_empty = PiiVault({})
+        v_empty.seed_from_cv_header(raw_cv)
+        scrubbed_first_run = v_empty.scrub(raw_cv)
+        for leak in ("Sabine Hartmann", "Sabine", "Hartmann", "Sendlinger Straße 42", "80331", "80331 München"):
+            self.assertNotIn(leak, scrubbed_first_run)
+
+        # Fall 2: Gespeichertes Profil mit separatem zip + city (ohne zip_city)
+        v_split = PiiVault({"name": "Jonas Lindner", "street": "Ehrenstraße 68", "zip": "50667", "city": "Köln"})
+        scrubbed_post = v_split.scrub("Kandidat Jonas Lindner, Ehrenstraße 68, 50667 Köln (50667)")
+        for leak in ("Jonas Lindner", "Ehrenstraße 68", "50667", "50667 Köln"):
+            self.assertNotIn(leak, scrubbed_post)
+
 
 if __name__ == "__main__":
     unittest.main()

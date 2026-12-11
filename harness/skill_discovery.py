@@ -181,6 +181,8 @@ def discover_skills_from_profile_and_cv(
 
     # Niemals Original-PDF oder Klartext-PII an externe APIs übertragen
     vault = PiiVault(profile)
+    if cv_text:
+        vault.seed_from_cv_header(cv_text)
     safe_prompt = vault.scrub(prompt)
 
     last_err = None
@@ -233,7 +235,15 @@ def discover_missing_skills_from_jobs(job_snippets: List[str], existing_skill_na
         f"STELLENANZEIGEN:\n{joined}"
     )
 
-    safe_prompt = PiiVault().scrub(prompt)
+    prof = {}
+    try:
+        p_path = get_profile_path()
+        if os.path.exists(p_path):
+            with open(p_path, "r", encoding="utf-8") as f:
+                prof = json.load(f)
+    except Exception:
+        pass
+    safe_prompt = PiiVault(prof).scrub(prompt)
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
         try:
             res = client.models.generate_content(
