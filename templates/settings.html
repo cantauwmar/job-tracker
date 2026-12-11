@@ -354,20 +354,40 @@
 
   <!-- TAB 3: API KEYS & PFADE -->
   <section id="tab-keys" class="caat-card panel" role="tabpanel">
-    <h2>API-Keys &amp; Verzeichnisse</h2>
-    <p class="panel-sub">Zugangsschlüssel für die KI-Funktionen und lokale Speicherpfade.</p>
+    <h2>KI-Anbieter, API-Keys &amp; Verzeichnisse</h2>
+    <p class="panel-sub">Unterstützt Gemini, OpenAI (GPT), Anthropic (Claude), Mistral, DeepSeek, OpenRouter oder lokales Ollama — alle Daten werden vor jedem Aufruf lokal pseudonymisiert.</p>
     <div class="form-grid">
       <div class="form-group">
-        <label for="e_gemini">Gemini API-Key (Standard / Scout / Mail-Sync)</label>
+        <label for="e_llm_provider">KI-Anbieter (<code>LLM_PROVIDER</code>)</label>
+        <select id="e_llm_provider" onchange="onLlmProviderChange()">
+          <option value="gemini">Google Gemini (Standard)</option>
+          <option value="openai">OpenAI (GPT)</option>
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="mistral">Mistral AI (EU)</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Benutzerdefiniert (Ollama / OpenAI-kompatibel)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="e_llm_key">API-Key (<code>LLM_API_KEY</code>)</label>
         <div class="input-row">
-          <input type="password" id="e_gemini" autocomplete="off" placeholder="AIza...">
-          <button type="button" class="icon-btn" onclick="toggleSecret('e_gemini')" aria-label="API-Key anzeigen oder verbergen">
+          <input type="password" id="e_llm_key" autocomplete="off" placeholder="AIza...">
+          <button type="button" class="icon-btn" onclick="toggleSecret('e_llm_key')" aria-label="API-Key anzeigen oder verbergen">
             <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
           </button>
         </div>
-        <span class="field-hint">Kostenlosen Key erstellen unter <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a></span>
+        <span class="field-hint" id="llmKeyHint">Key erstellen unter <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a></span>
       </div>
       <div class="form-group">
+        <label for="e_llm_model">Modell (optional, Standard-Override)</label>
+        <input id="e_llm_model" placeholder="Standard: gemini-3.5-flash-lite">
+      </div>
+      <div class="form-group" id="llmBaseUrlGroup" style="display:none;">
+        <label for="e_llm_base_url">API Base-URL (<code>LLM_BASE_URL</code>)</label>
+        <input id="e_llm_base_url" placeholder="http://localhost:11434/v1">
+      </div>
+      <div class="form-group" id="geminiProGroup">
         <label for="e_gemini_pro">Gemini Pro API-Key (Optional für Tailoring)</label>
         <div class="input-row">
           <input type="password" id="e_gemini_pro" autocomplete="off">
@@ -394,7 +414,7 @@
     <div class="panel-actions">
       <span class="status-msg" id="msgKeys"></span>
       <div style="display:flex; gap:8px;">
-        <button type="button" class="btn btn-secondary" onclick="testGemini()">Gemini-Key testen</button>
+        <button type="button" class="btn btn-secondary" onclick="testGemini()">KI-Verbindung testen</button>
         <button type="button" class="btn btn-primary" onclick="saveEnv('msgKeys')">Speichern</button>
       </div>
     </div>
@@ -631,8 +651,13 @@
     document.getElementById('s_forbidden').value = st.forbidden_fields || '';
     renderPlatforms();
 
-    document.getElementById('e_gemini').value = env.GEMINI_API_KEY || '';
+    llmPresets = d.llm_presets || {};
+    setSelectValue(document.getElementById('e_llm_provider'), env.LLM_PROVIDER || 'gemini');
+    document.getElementById('e_llm_key').value = env.LLM_API_KEY || env.GEMINI_API_KEY || '';
+    document.getElementById('e_llm_model').value = env.LLM_MODEL || '';
+    document.getElementById('e_llm_base_url').value = env.LLM_BASE_URL || '';
     document.getElementById('e_gemini_pro').value = env.GEMINI_PRO_API_KEY || '';
+    onLlmProviderChange();
     document.getElementById('e_bew_dir').value = env.BEWERBUNG_DIR || '';
     document.getElementById('e_out_dir').value = env.TAILOR_OUTPUT_DIR || '';
     document.getElementById('e_mail_bridge').value = env.MAIL_BRIDGE_PATH || '';
@@ -998,9 +1023,37 @@
     else setMsg('msgScout', 'Fehler beim Speichern.', false);
   }
 
+  let llmPresets = {};
+
+  function onLlmProviderChange() {
+    const provider = document.getElementById('e_llm_provider')?.value || 'gemini';
+    const preset = llmPresets[provider] || {};
+    const keyEl = document.getElementById('e_llm_key');
+    const modelEl = document.getElementById('e_llm_model');
+    const hintEl = document.getElementById('llmKeyHint');
+    const baseGrp = document.getElementById('llmBaseUrlGroup');
+    const proGrp = document.getElementById('geminiProGroup');
+    if (keyEl && preset.placeholder) keyEl.placeholder = preset.placeholder;
+    if (modelEl && preset.fast_model) modelEl.placeholder = `Standard: ${preset.fast_model}`;
+    if (baseGrp) baseGrp.style.display = provider === 'custom' ? '' : 'none';
+    if (proGrp) proGrp.style.display = provider === 'gemini' ? '' : 'none';
+    if (hintEl) {
+      if (preset.key_url) {
+        hintEl.innerHTML = `API-Key erstellen unter <a href="${escAttr(preset.key_url)}" target="_blank" rel="noopener noreferrer">${escHtml(preset.key_label || preset.key_url)}</a>`;
+      } else {
+        hintEl.textContent = 'Für lokales Ollama (http://localhost:11434/v1) kann der Key leer bleiben.';
+      }
+    }
+  }
+
   async function saveEnv(msgId) {
+    const provider = document.getElementById('e_llm_provider').value;
+    const llmKey = document.getElementById('e_llm_key').value;
     const payload = {
-      GEMINI_API_KEY: document.getElementById('e_gemini').value,
+      LLM_PROVIDER: provider,
+      LLM_API_KEY: llmKey,
+      LLM_MODEL: document.getElementById('e_llm_model').value,
+      LLM_BASE_URL: document.getElementById('e_llm_base_url').value,
       GEMINI_PRO_API_KEY: document.getElementById('e_gemini_pro').value,
       BEWERBUNG_DIR: document.getElementById('e_bew_dir').value,
       TAILOR_OUTPUT_DIR: document.getElementById('e_out_dir').value,
@@ -1011,6 +1064,7 @@
       IMAP_PASSWORD: document.getElementById('e_imap_pw').value,
       IMAP_FOLDER: document.getElementById('e_imap_folder').value,
     };
+    if (provider === 'gemini') payload.GEMINI_API_KEY = llmKey;
     const res = await fetch('/api/settings/env', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
@@ -1019,10 +1073,10 @@
   }
 
   async function testGemini() {
-    setMsg('msgKeys', 'Teste Gemini API...');
+    setMsg('msgKeys', 'Teste KI-Verbindung...');
     const res = await fetch('/api/settings/test-gemini', { method: 'POST' });
     const data = await res.json();
-    if (res.ok) setMsg('msgKeys', `Gemini verbunden (${data.reply})`);
+    if (res.ok) setMsg('msgKeys', `${data.provider || 'KI'} verbunden (${data.reply})`);
     else setMsg('msgKeys', data.detail || 'Fehler beim Test', false);
   }
 

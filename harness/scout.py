@@ -23,6 +23,11 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 try:
+    from harness.llm import generate_json, get_provider
+except ImportError:
+    from llm import generate_json, get_provider
+
+try:
     from harness.matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from harness.paths import get_env_path, get_profile_path, get_sources_path, get_state_file
     from harness.privacy_guard import PiiVault
@@ -67,9 +72,11 @@ def _build_client(api_key: Optional[str] = None):
 
 def _get_client():
     global client
+    if get_provider() != "gemini":
+        return client
     if client is None:
         client = _build_client()
-    if client is None:
+    if client is None and not (os.getenv("LLM_API_KEY") or "").strip():
         raise ValueError("GEMINI_API_KEY is not set.")
     return client
 
@@ -258,30 +265,20 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
 def _generate_with_fallback(prompt: str, response_schema, profile: dict):
     active_client = _get_client()
     safe_prompt = PiiVault(profile).scrub(prompt)
-    for model_name in CANDIDATE_MODELS:
-        try:
-            response = active_client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": response_schema,
-                },
-            )
-            return response_schema.model_validate_json(response.text)
-        except Exception as e:
-            err_msg = str(e)
-            if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
-                print(f"[WAIT] Rate Limit erreicht (429). Pausiere 10s...")
-                time.sleep(10)
-            elif "503" in err_msg or "UNAVAILABLE" in err_msg:
-                print(f"[WARN] {model_name} ausgelastet (503). Versuche Fallback-Modell...")
-            elif "DEADLINE" in err_msg or "Timeout" in err_msg or "timeout" in err_msg:
-                print(f"[TIMEOUT] {model_name} Timeout (>10s). Versuche Fallback-Modell...")
-            else:
-                print(f"[WARN] {model_name} Hinweis ({type(e).__name__}). Versuche Fallback...")
-            continue
-    return None
+    try:
+        return generate_json(
+            safe_prompt,
+            response_schema,
+            tier="fast",
+            timeout=25,
+            client=active_client,
+            models=CANDIDATE_MODELS,
+        )
+    except ValueError:
+        raise
+    except Exception as e:
+        print(f"[WARN] LLM-Auswertung fehlgeschlagen ({type(e).__name__}).")
+        return None
 
 
 def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation]:
@@ -696,24 +693,16 @@ def _discover_web_profile(url: str, html_text: str) -> Optional[WebBoardProfile]
         f"Links im Hauptbereich:\n" + "\n".join(samples)
     )
     try:
-        active_client = _get_client()
+        return generate_json(
+            prompt,
+            WebBoardProfile,
+            tier="fast",
+            timeout=25,
+            client=client,
+            models=CANDIDATE_MODELS,
+        )
     except Exception:
         return None
-
-    for model_name in CANDIDATE_MODELS:
-        try:
-            res = active_client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": WebBoardProfile,
-                },
-            )
-            return WebBoardProfile.model_validate_json(res.text)
-        except Exception:
-            continue
-    return None
 
 
 def _extract_with_profile(

@@ -10,6 +10,11 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+try:
+    from harness.llm import generate_json, has_llm_configured
+except ImportError:
+    from llm import generate_json, has_llm_configured
+
 
 def _slugify_de(text: str) -> str:
     s = (text or "").strip().lower()
@@ -255,19 +260,14 @@ def discover_portals_with_gemini(
     location: str,
     api_key: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Wählt per Gemini API die Top 5-7 deutschen Jobportale inkl. Priorität & Limits für hohe Trefferquote."""
-    key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
-    if not key:
+    """Wählt per KI-API die Top 5-7 deutschen Jobportale inkl. Priorität & Limits für hohe Trefferquote."""
+    if not (api_key and api_key.strip()) and not has_llm_configured():
         return build_fallback_platforms(target_roles, location)
 
     city = _extract_city(location)
     city_slug = _slugify_de(city)
 
     try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=key)
         prompt = f"""Du bist ein Experte für den deutschen Arbeitsmarkt und Jobportale.
 Wähle mindestens 5 bis 7 passende Jobportale aus, um eine möglichst HOHE Trefferquote beim Job-Scouting zu erzielen!
 Setze die Priorität bewusst breit (1 = höchste Priorität / 80 Stellen, 2 = mittel / 50 Stellen, 3 = ergänzend / 30 Stellen):
@@ -286,24 +286,15 @@ Verfügbare Portal-Familien (wähle 5 bis 7 verschiedene aus diesen exakten Name
 
 Gib pro Portal einen breiten, treffenden deutschen `role_query` an (z.B. "Werkstudent Informatik" oder "Pflegefachkraft" oder "Sachbearbeiter"), damit möglichst viele relevante Treffer gefunden werden."""
 
-        response = None
-        for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=PortalPlanSchema,
-                        temperature=0.15,
-                    ),
-                )
-                break
-            except Exception:
-                continue
-        if response is None:
-            return build_fallback_platforms(target_roles, location)
-        plan = PortalPlanSchema.model_validate_json(response.text)
+        plan = generate_json(
+            prompt,
+            PortalPlanSchema,
+            tier="fast",
+            temperature=0.15,
+            timeout=20,
+            api_key=api_key,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
         seen_ids = set()
         built: List[Dict[str, Any]] = []
         for rec in plan.platforms:

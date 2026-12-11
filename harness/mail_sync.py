@@ -14,9 +14,11 @@ from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 
 try:
+    from harness.llm import generate_json, has_llm_configured
     from harness.paths import get_db_path, get_env_path, get_profile_path, get_state_file
     from harness.privacy_guard import PiiVault
 except ImportError:
+    from llm import generate_json, has_llm_configured
     from paths import get_db_path, get_env_path, get_profile_path, get_state_file
     from privacy_guard import PiiVault
 
@@ -276,13 +278,8 @@ def classify_deterministic(subject: str, body: str) -> Optional[str]:
 
 
 def classify_with_gemini(subject: str, body: str, apps: List[dict]) -> Optional[MailClassification]:
-    api_key = _get_gemini_key()
-    if not api_key:
+    if not has_llm_configured():
         return None
-    client = genai.Client(
-        api_key=api_key,
-        http_options=HttpOptions(timeout=6000, retry_options=HttpRetryOptions(attempts=1))
-    )
     app_list = "\n".join(f"- ID {a['id']}: {a['company']} ({a['position']}) [Aktuell: {a['status']}]" for a in apps[:80])
     prompt = f"""
 Klassifiziere diese gefilterte Bewerbungs-E-Mail für unseren Job-Tracker.
@@ -308,22 +305,18 @@ TEXTAUSZUG:
             pass
     vault = PiiVault(prof)
     safe_prompt = vault.scrub(prompt)
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        try:
-            res = client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": MailClassification,
-                }
-            )
-            parsed = MailClassification.model_validate_json(res.text)
-            parsed.summary = vault.unscrub(parsed.summary)
-            return parsed
-        except Exception:
-            continue
-    return None
+    try:
+        parsed = generate_json(
+            safe_prompt,
+            MailClassification,
+            tier="fast",
+            timeout=10,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
+        parsed.summary = vault.unscrub(parsed.summary)
+        return parsed
+    except Exception:
+        return None
 
 
 def update_app_status(app_id: int, new_status: str, note: str, new_job_url: Optional[str] = None) -> bool:

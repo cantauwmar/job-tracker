@@ -258,8 +258,9 @@ def get_dashboard(request: Request, session: Session = Depends(db.get_db)):
     }
 
     # 3. HTML-Template mit Daten füttern
+    from harness.llm import has_llm_configured
     profile_configured = os.path.exists(get_profile_path())
-    gemini_configured = has_real_api_key(os.getenv("GEMINI_API_KEY")) or has_real_api_key(os.getenv("GEMINI_PRO_API_KEY"))
+    gemini_configured = has_llm_configured()
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -983,8 +984,15 @@ def get_settings_api():
         except Exception:
             pass
 
+    from harness.llm import PROVIDER_PRESETS, get_provider, has_llm_configured
+
     bew_dir = os.getenv("BEWERBUNG_DIR", BASE_DIR)
     env_keys = {
+        "LLM_PROVIDER": get_provider(),
+        "LLM_API_KEY": _mask_secret(os.getenv("LLM_API_KEY", "")),
+        "LLM_MODEL": os.getenv("LLM_MODEL", ""),
+        "LLM_PRO_MODEL": os.getenv("LLM_PRO_MODEL", ""),
+        "LLM_BASE_URL": os.getenv("LLM_BASE_URL", ""),
         "GEMINI_API_KEY": _mask_secret(os.getenv("GEMINI_API_KEY", "")),
         "GEMINI_PRO_API_KEY": _mask_secret(os.getenv("GEMINI_PRO_API_KEY", "")),
         "BEWERBUNG_DIR": bew_dir,
@@ -1011,13 +1019,13 @@ def get_settings_api():
         "pdflatex_installed": bool(shutil.which("pdflatex")),
         "profile_exists": os.path.exists(get_profile_path()),
         "mail_bridge_exists": bool(env_keys["MAIL_BRIDGE_PATH"] and os.path.exists(env_keys["MAIL_BRIDGE_PATH"])),
-        "gemini_configured": has_real_api_key(env_keys["GEMINI_API_KEY"]) or has_real_api_key(env_keys["GEMINI_PRO_API_KEY"]),
+        "gemini_configured": has_llm_configured(),
         "custom_cv_exists": custom_cv_ok,
         "photo_exists": photo_ok,
         "native_picker_available": native_picker,
         "in_docker": in_docker,
     }
-    return {"profile": profile, "sources_config": sources, "env": env_keys, "diagnostics": diagnostics}
+    return {"profile": profile, "sources_config": sources, "env": env_keys, "diagnostics": diagnostics, "llm_presets": PROVIDER_PRESETS}
 
 
 @app.post("/api/settings/profile")
@@ -1169,8 +1177,9 @@ async def upload_profile_document(slot: str, file: UploadFile = File(...)):
     with open(get_profile_path(), "w", encoding="utf-8") as f:
         json.dump(profile, f, indent=2, ensure_ascii=False)
 
+    from harness.llm import has_llm_configured
     discovered_skills = 0
-    if slot == "cv" and (has_real_api_key(os.getenv("GEMINI_API_KEY")) or has_real_api_key(os.getenv("GEMINI_PRO_API_KEY"))):
+    if slot == "cv" and has_llm_configured():
         try:
             from harness.skill_discovery import discover_skills_from_profile_and_cv
             disc = discover_skills_from_profile_and_cv(profile=profile, bew_dir=os.getenv("BEWERBUNG_DIR", BASE_DIR))
@@ -1262,6 +1271,7 @@ def auto_configure_scout_portals(payload: dict = Body(default=None)):
 def save_env_settings(payload: dict = Body(...)):
     import re as _re
     allowed_keys = {
+        "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_PRO_MODEL", "LLM_BASE_URL",
         "GEMINI_API_KEY", "GEMINI_PRO_API_KEY", "BEWERBUNG_DIR",
         "TAILOR_OUTPUT_DIR", "MAIL_BRIDGE_PATH",
         "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD",
@@ -1295,16 +1305,16 @@ def save_env_settings(payload: dict = Body(...)):
 
 @app.post("/api/settings/test-gemini")
 def test_gemini_settings():
-    from google import genai
-    key = (os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_PRO_API_KEY") or "").strip()
-    if not has_real_api_key(key):
-        raise HTTPException(status_code=400, detail="Kein gültiger Gemini API-Key hinterlegt.")
+    from harness.llm import generate_text, get_provider, PROVIDER_PRESETS
+    provider = get_provider()
+    label = PROVIDER_PRESETS[provider]["label"]
     try:
-        client = genai.Client(api_key=key)
-        res = client.models.generate_content(model="gemini-3.5-flash-lite", contents="Antworte nur mit OK")
-        return {"status": "ok", "reply": (res.text or "OK").strip()[:40]}
+        reply = generate_text("Antworte nur mit OK", tier="fast", timeout=15)
+        return {"status": "ok", "provider": label, "reply": (reply or "OK").strip()[:40]}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gemini-Test fehlgeschlagen: {e}")
+        raise HTTPException(status_code=500, detail=f"{label}-Test fehlgeschlagen: {e}")
 
 
 class BrowseRequest(BaseModel):

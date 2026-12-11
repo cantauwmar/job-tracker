@@ -8,6 +8,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 try:
+    from harness.llm import generate_json, has_llm_configured
     from harness.paths import (
         get_profile_path,
         get_sources_path,
@@ -18,6 +19,7 @@ try:
     )
     from harness.privacy_guard import PiiVault, extract_text_from_pdf_local
 except ImportError:
+    from llm import generate_json, has_llm_configured
     from paths import (
         get_profile_path,
         get_sources_path,
@@ -133,9 +135,8 @@ def discover_skills_from_profile_and_cv(
     bew_dir: Optional[str] = None,
 ) -> dict:
     """Extrahiert einmalig branchenunabhängige Kandidaten- & Zielrollen-Skills aus Lebenslauf-PDF + Konfiguration."""
-    client = _get_genai_client()
-    if client is None:
-        raise RuntimeError("Kein gültiger Gemini API-Key hinterlegt (siehe /settings#keys).")
+    if not has_llm_configured():
+        raise RuntimeError("Kein gültiger KI API-Key hinterlegt (siehe /settings#keys).")
 
     if profile is None:
         p_path = get_profile_path()
@@ -185,25 +186,17 @@ def discover_skills_from_profile_and_cv(
         vault.seed_from_cv_header(cv_text)
     safe_prompt = vault.scrub(prompt)
 
-    last_err = None
-    parsed: Optional[InitialSkillDiscovery] = None
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        try:
-            res = client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": InitialSkillDiscovery,
-                    "temperature": 0.2,
-                },
-            )
-            parsed = InitialSkillDiscovery.model_validate_json(res.text)
-            break
-        except Exception as e:
-            last_err = e
-    if parsed is None:
-        raise RuntimeError(f"Skill-Erkennung fehlgeschlagen: {last_err}")
+    try:
+        parsed = generate_json(
+            safe_prompt,
+            InitialSkillDiscovery,
+            tier="fast",
+            temperature=0.2,
+            timeout=20,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
+    except Exception as e:
+        raise RuntimeError(f"Skill-Erkennung fehlgeschlagen: {e}")
 
     state = load_dynamic_skills_state()
     added = _merge_entries(state, parsed.domain_catalog, candidate_skills=parsed.candidate_skills)
@@ -221,8 +214,7 @@ def discover_missing_skills_from_jobs(job_snippets: List[str], existing_skill_na
     """Ergänzt nach einem Scout-Durchlauf fehlende Fach-Skills aus neu gefundenen Stellen per einmaligem LLM-Batch."""
     if not job_snippets:
         return 0
-    client = _get_genai_client()
-    if client is None:
+    if not has_llm_configured():
         return 0
 
     state = load_dynamic_skills_state()
@@ -244,22 +236,18 @@ def discover_missing_skills_from_jobs(job_snippets: List[str], existing_skill_na
     except Exception:
         pass
     safe_prompt = PiiVault(prof).scrub(prompt)
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        try:
-            res = client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": MissingSkillsDiscovery,
-                    "temperature": 0.2,
-                },
-            )
-            parsed = MissingSkillsDiscovery.model_validate_json(res.text)
-            added = _merge_entries(state, parsed.new_skills)
-            if added > 0:
-                save_dynamic_skills_state(state)
-            return added
-        except Exception:
-            continue
-    return 0
+    try:
+        parsed = generate_json(
+            safe_prompt,
+            MissingSkillsDiscovery,
+            tier="fast",
+            temperature=0.2,
+            timeout=20,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
+        added = _merge_entries(state, parsed.new_skills)
+        if added > 0:
+            save_dynamic_skills_state(state)
+        return added
+    except Exception:
+        return 0

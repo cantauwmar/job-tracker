@@ -14,6 +14,7 @@ from xml.etree import ElementTree
 
 from pydantic import BaseModel, Field
 
+from harness.llm import generate_json
 from harness.privacy_guard import PiiVault
 
 CV_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -267,18 +268,10 @@ def import_cv_with_llm(
     if not raw_text or len(raw_text) < 30:
         raise ValueError("Die Datei enthält keinen auslesbaren Text (evtl. ein reiner Bild-Scan?).")
 
-    key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
-    if not key:
-        raise ValueError("Kein GEMINI_API_KEY konfiguriert. Bitte zuerst unter API-Keys eintragen.")
-
     vault = PiiVault(current_profile or {})
     vault.seed_from_cv_header(raw_text)
     safe_text = vault.scrub(raw_text[:18000])
 
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client(api_key=key)
     prompt = f"""Du bist ein präziser Lebenslauf-Parser für deutschsprachige Bewerbungsunterlagen.
 Analysiere den folgenden (lokal pseudonymisierten) Lebenslauf-Text und extrahiere alle fachlichen Stationen, Ausbildungen, Projekte, Zertifikate und Kenntnisse strukturiert.
 
@@ -292,26 +285,21 @@ WICHTIGE REGELN:
 LEBENSLAUF-TEXT:
 {safe_text}
 """
-    response = None
-    last_err: Optional[Exception] = None
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=ImportedCVSchema,
-                    temperature=0.1,
-                ),
-            )
-            break
-        except Exception as e:
-            last_err = e
-            continue
-    if response is None:
-        raise RuntimeError(f"CV-Import über Gemini fehlgeschlagen: {last_err}")
-    parsed = json.loads(response.text)
+    try:
+        parsed_model = generate_json(
+            prompt,
+            ImportedCVSchema,
+            tier="fast",
+            temperature=0.1,
+            timeout=25,
+            api_key=api_key,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"CV-Import über KI fehlgeschlagen: {e}")
+    parsed = parsed_model.model_dump()
 
     def _unscrub_any(obj: Any) -> Any:
         if isinstance(obj, str):

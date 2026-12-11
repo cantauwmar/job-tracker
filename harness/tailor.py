@@ -17,9 +17,11 @@ from pydantic import BaseModel
 from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 try:
+    from harness.llm import generate_json
     from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
     from harness.privacy_guard import PiiVault
 except ImportError:
+    from llm import generate_json
     from paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
     from privacy_guard import PiiVault
 
@@ -382,46 +384,22 @@ REGELN FÜR DEN OUTPUT (JSON):
     vault = PiiVault(profile)
     safe_prompt = vault.scrub(prompt)
 
-    api_keys = _get_api_keys()
-    if not api_keys:
-        raise RuntimeError("Kein GEMINI_API_KEY oder GEMINI_PRO_API_KEY konfiguriert (siehe /settings).")
-
-    last_err = None
-    for idx, api_key in enumerate(api_keys):
-        key_client = genai.Client(
-            api_key=api_key,
-            http_options=HttpOptions(
-                timeout=15000,
-                retry_options=HttpRetryOptions(attempts=1)
-            )
-        )
-        for model_name in TAILOR_MODELS:
-            try:
-                res = key_client.models.generate_content(
-                    model=model_name,
-                    contents=safe_prompt,
-                    config={
-                        "response_mime_type": "application/json",
-                        "response_schema": TailoredApplication,
-                        "temperature": 0.4,
-                    }
-                )
-                parsed = TailoredApplication.model_validate_json(res.text)
-                for field_name in (
-                    "recipient_company", "recipient_contact", "recipient_city_line",
-                    "subject", "salutation", "paragraph_1_hook", "paragraph_2_tech",
-                    "paragraph_3_experience", "paragraph_4_closing", "cv_focus_line",
-                    "research_summary",
-                ):
-                    setattr(parsed, field_name, vault.unscrub(getattr(parsed, field_name)))
-                return parsed
-            except Exception as e:
-                last_err = e
-                print(f"[Tailor] Key#{idx+1} / {model_name} fehlgeschlagen ({e}), versuche nächstes...", file=sys.stderr)
-                continue
-        time.sleep(1)
-
-    raise RuntimeError(f"Alle Gemini-Modelle fehlgeschlagen. Letzter Fehler: {last_err}")
+    parsed = generate_json(
+        safe_prompt,
+        TailoredApplication,
+        tier="pro",
+        temperature=0.4,
+        timeout=25,
+        models=TAILOR_MODELS,
+    )
+    for field_name in (
+        "recipient_company", "recipient_contact", "recipient_city_line",
+        "subject", "salutation", "paragraph_1_hook", "paragraph_2_tech",
+        "paragraph_3_experience", "paragraph_4_closing", "cv_focus_line",
+        "research_summary",
+    ):
+        setattr(parsed, field_name, vault.unscrub(getattr(parsed, field_name)))
+    return parsed
 
 
 def render_cover_letter_tex(data: TailoredApplication) -> str:
