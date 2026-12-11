@@ -360,6 +360,10 @@ def pre_filter_job(
 
     has_student_marker = bool(PREFILTER_STUDENT_RX.search(clean_title))
 
+    # Bei Vollzeit-/Fachkraft-Suche (is_student=False) offensichtliche Werkstudenten-/Minijob-Stellen herausfiltern
+    if not is_student and has_student_marker and not any(k in roles_low for k in ("werkstudent", "student", "praktik", "minijob", "hiwi")):
+        return False, "Studenten-/Minijob-Stelle (Vollzeit/Fachkraft gesucht)"
+
     allow_senior = (not is_student) or any(k in roles_low for k in ("senior", "lead", "head", "director", "manager"))
     if not allow_senior and PREFILTER_SENIOR_RX.search(clean_title) and not has_student_marker:
         return False, "Senior-/Führungsposition ohne Studentenbezug"

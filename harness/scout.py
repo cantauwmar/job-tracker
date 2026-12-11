@@ -114,21 +114,26 @@ def create_job_signature(company: str, position: str) -> str:
     return f"{c}::{p}"
 
 def normalize_job_type(raw_type: str, position: str = "") -> str:
-    """Mappt freie LLM-Strings und Rollen exakt auf das SQLite/FastAPI Enum"""
+    """Mappt freie LLM-Strings und Rollen exakt auf das SQLite/FastAPI Enum."""
     text = f"{raw_type or ''} {position or ''}".lower()
-    tech_keywords = [
-        "it", "software", "data", "daten", "develop", "entwickl", "tech", "web",
-        "cloud", "qa", "support", "engineer", "helpdesk", "code", "admin", "ai",
-        "ki", "comput", "robot", "network", "system", "programm", "digital", "integrat", "crm"
-    ]
-    if any(k in text for k in tech_keywords):
-        return "IT-Werkstudent"
-    elif "mini" in text:
+    if "mini" in text:
         return "Standard-Minijob"
-    elif any(k in text for k in ["werkstudent", "student", "working student"]):
+
+    is_student_role = any(
+        k in text for k in ("werkstudent", "working student", "student", "hiwi", "aushilfe", "praktik")
+    )
+    tech_keywords = [
+        "it-", "it ", " it", "software", "data", "daten", "develop", "entwickl", "tech", "web",
+        "cloud", "qa", "support", "engineer", "helpdesk", "code", "admin", "ai", "ki",
+        "comput", "robot", "network", "system", "programm", "informatik"
+    ]
+    if is_student_role:
+        if any(k in text for k in tech_keywords):
+            return "IT-Werkstudent"
         return "Werkstudent (Non-IT)"
-    else:
-        return "Sonstige"
+
+    # Vollzeit-/Fachkraft-Rollen (z.B. Marketing, Pflege, BWL, auch mit "Digital"/"CRM") niemals als IT-Werkstudent einstufen
+    return "Sonstige"
 
 def load_seen_cache() -> dict:
     """Lädt bereits geprüfte URLs und Signaturen aus seen_jobs.json"""
@@ -233,7 +238,9 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
     1. Explizit ausgeschlossene Bereiche:
        - Wenn die Stelle klar zu den ausgeschlossenen Bereichen ({forbidden}) gehört -> KEIN Match!
     2. Völlig fachfremde Stellen:
-       - Stellen, die thematisch gar nichts mit den gesuchten Rollen ({target_roles}) zu tun haben -> KEIN Match.{senior_rule}
+       - Stellen, die thematisch gar nichts mit den gesuchten Rollen ({target_roles}) zu tun haben -> KEIN Match.
+    3. Standort-Prüfung:
+       - Wenn Standort "{location}" eine konkrete Stadt vorgibt, lehne reine Vor-Ort-Stellen in anderen Städten (ohne explizites Remote/Homeoffice) ab!{senior_rule}
     4. Schlechter Stundenlohn:
        - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.{dual_rule}
 
@@ -364,9 +371,17 @@ def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = "") 
 
 def notify(title: str, message: str):
     import shutil
+    if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        return
     if shutil.which("notify-send"):
         try:
-            subprocess.run(["notify-send", title, message], check=False)
+            subprocess.run(
+                ["notify-send", title, message],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
         except Exception:
             pass
 
@@ -384,7 +399,7 @@ def fetch_worker_stepstone(platform_cfg: dict) -> List[dict]:
       for p in range(1, pages + 1):
         url = f"{base_url}?page={p}"
         try:
-            r = requests.get(url, headers=HEADERS, timeout=10)
+            r = requests.get(url, headers=HEADERS, timeout=18)
             if r.status_code != 200:
                 continue
             soup = BeautifulSoup(r.text, "html.parser")

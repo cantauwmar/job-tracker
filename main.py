@@ -985,15 +985,16 @@ def get_settings_api():
 
     bew_dir = os.getenv("BEWERBUNG_DIR", BASE_DIR)
     env_keys = {
-        "GEMINI_API_KEY": os.getenv("GEMINI_API_KEY", ""),
-        "GEMINI_PRO_API_KEY": os.getenv("GEMINI_PRO_API_KEY", ""),
+        "GEMINI_API_KEY": _mask_secret(os.getenv("GEMINI_API_KEY", "")),
+        "GEMINI_PRO_API_KEY": _mask_secret(os.getenv("GEMINI_PRO_API_KEY", "")),
         "BEWERBUNG_DIR": bew_dir,
         "TAILOR_OUTPUT_DIR": os.getenv("TAILOR_OUTPUT_DIR", OUTPUT_DIR),
         "MAIL_BRIDGE_PATH": os.getenv("MAIL_BRIDGE_PATH", ""),
         "IMAP_HOST": os.getenv("IMAP_HOST", ""),
         "IMAP_PORT": os.getenv("IMAP_PORT", "993"),
         "IMAP_USER": os.getenv("IMAP_USER", ""),
-        "IMAP_PASSWORD": os.getenv("IMAP_PASSWORD", ""),
+        "IMAP_PASSWORD": _mask_secret(os.getenv("IMAP_PASSWORD", "")),
+        "IMAP_FOLDER": os.getenv("IMAP_FOLDER", ""),
     }
     in_docker = is_docker_or_headless()
     native_picker = (not in_docker) and (

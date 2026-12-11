@@ -223,18 +223,22 @@ def build_fallback_platforms(target_roles: str, location: str) -> List[Dict[str,
     low_role = (target_roles or "").lower()
     low_loc = (location or "").lower()
     is_tech = any(k in low_role for k in ("it", "soft", "dev", "data", "informatik", "tech", "web", "ki", "qa"))
+    is_student_or_entry = any(
+        k in low_role for k in ("werkstudent", "student", "praktik", "hiwi", "nebenjob", "minijob", "absolvent", "berufseinsteiger", "junior")
+    )
 
     recs = [
         PortalRecommendation(platform_family="stepstone", role_query=role, priority=1, reason="Größtes deutsches Jobportal mit breiter Abdeckung."),
         PortalRecommendation(platform_family="xing", role_query=role, priority=1, reason="Starkes DACH-Netzwerk für Fach-, Büro- und Werkstudierendenstellen."),
         PortalRecommendation(platform_family="arbeitnow", role_query=role, priority=1, reason="Strukturierte deutsche & Remote-Stellen-API ohne Anti-Bot-Blockade."),
-        PortalRecommendation(platform_family="stellenwerk", role_query=role, priority=2, reason="Offizielles Hochschul-Jobportal für Einstiegs- und Werkstudierendenstellen."),
-        PortalRecommendation(platform_family="studentjob", role_query=role, priority=2, reason="Breites Portal für Teilzeit-, Werkstudierenden- und Einstiegsjobs."),
     ]
-    if is_tech or "remote" in low_loc or not city_slug:
-        recs.append(PortalRecommendation(platform_family="weworkremotely", role_query=role, priority=3, reason="Ergänzender Remote-Feed für digitale/ortsunabhängige Rollen."))
-    if city_slug == "berlin":
-        recs.append(PortalRecommendation(platform_family="berlinstartupjobs", role_query=role, priority=3, reason="Lokaler Startup-Feed für Berlin."))
+    if is_student_or_entry:
+        recs.append(PortalRecommendation(platform_family="stellenwerk", role_query=role, priority=2, reason="Offizielles Hochschul-Jobportal für Einstiegs- und Werkstudierendenstellen."))
+        recs.append(PortalRecommendation(platform_family="studentjob", role_query=role, priority=2, reason="Breites Portal für Teilzeit-, Werkstudierenden- und Einstiegsjobs."))
+    if is_tech and ("remote" in low_loc or not city_slug):
+        recs.append(PortalRecommendation(platform_family="weworkremotely", role_query=role, priority=3, reason="Ergänzender Remote-Feed für IT-/Entwicklungsrollen."))
+    if city_slug == "berlin" and is_tech:
+        recs.append(PortalRecommendation(platform_family="berlinstartupjobs", role_query=role, priority=3, reason="Lokaler Startup-Feed für Tech-Rollen in Berlin."))
 
     seen_ids = set()
     out: List[Dict[str, Any]] = []
