@@ -39,6 +39,10 @@ ENV_PATH = get_env_path()
 CONFIG_PATH = get_sources_path()
 SEEN_JOBS_FILE = get_state_file("seen_jobs.json")
 WEB_PROFILES_FILE = get_state_file("web_profiles.json")
+TRACKER_API_BASE = (
+    os.getenv("CAAT_API_URL")
+    or f"http://127.0.0.1:{os.getenv('CAAT_PORT') or os.getenv('PORT') or '8000'}"
+).rstrip("/")
 
 load_dotenv(ENV_PATH)
 
@@ -315,7 +319,7 @@ def evaluate_jobs_batch(raw_texts: List[str], settings: dict = None) -> List[Opt
     return out
 
 # 5. Tracker API & Benachrichtigung
-def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
+def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = "") -> bool:
     clean_company = (eval_data.company or "Unbekannt").strip()
     clean_position = (eval_data.position or "Werkstudent").strip()
     clean_job_type = normalize_job_type(eval_data.job_type, eval_data.position)
@@ -347,13 +351,16 @@ def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
         "notes": notes
     }
     try:
-        r = requests.post("http://localhost:8000/api/applications", json=payload, timeout=5)
-        if r.status_code == 201:
+        r = requests.post(f"{TRACKER_API_BASE}/api/applications", json=payload, timeout=5)
+        if r.status_code in (200, 201):
             print(f"[SAVE] Gespeichert im Tracker: {clean_company} - {clean_position}")
+            return True
         else:
             print(f"[WARN] Tracker API Antwort ({r.status_code}): {r.text[:120]}")
+            return False
     except Exception as e:
         print(f"[WARN] Konnte Stelle nicht im Tracker speichern: {e}")
+        return False
 
 def notify(title: str, message: str):
     import shutil
@@ -867,7 +874,7 @@ def main():
 
     # Bekannte Stellen auch aus der lokalen Job-Tracker DB synchronisieren
     try:
-        r = requests.get("http://localhost:8000/api/applications", timeout=5)
+        r = requests.get(f"{TRACKER_API_BASE}/api/applications", timeout=5)
         if r.status_code == 200:
             for app in r.json():
                 if app.get("job_url"):
@@ -923,8 +930,7 @@ def main():
                 seen_urls.add(url)
             continue
 
-        if url:
-            seen_urls.add(url)
+        # url noch NICHT vor der Bewertung in seen_urls legen (verhindert Cache-Vergiftung bei API-/Save-Fehlern)
         if raw_sig:
             queued_sigs.add(raw_sig)
 
@@ -957,18 +963,22 @@ def main():
                     seen_urls.add(url)
                 continue
 
-            if url:
-                seen_urls.add(url)
-            if sig:
-                seen_signatures.add(sig)
-
             if evaluation.is_match:
                 print(f"[MATCH] [{source}] {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} EUR/h)")
                 print(f"   Grund: {evaluation.reason}")
-                save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
-                new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
-                new_matches += 1
+                saved = save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
+                if saved:
+                    if url:
+                        seen_urls.add(url)
+                    if sig:
+                        seen_signatures.add(sig)
+                    new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
+                    new_matches += 1
             else:
+                if url:
+                    seen_urls.add(url)
+                if sig:
+                    seen_signatures.add(sig)
                 print(f"[NO-MATCH] [{source}] {evaluation.position[:45]}: {evaluation.reason[:70]}...")
 
         if batch_start + BATCH_SIZE < len(pending_evals):

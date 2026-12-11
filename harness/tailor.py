@@ -933,7 +933,17 @@ def tailor_application(
         cv_pdf = os.path.join(out_dir, f"{cv_name}.pdf")
         if os.path.abspath(custom_cv_src) != os.path.abspath(cv_pdf):
             shutil.copy2(custom_cv_src, cv_pdf)
-        cover_pdf = compile_latex(cover_tex_path, out_dir) if pdflatex_ok else None
+        if pdflatex_ok:
+            cover_pdf = compile_latex(cover_tex_path, out_dir)
+        else:
+            from harness.pdf_fallback import render_cover_letter_pdf
+            cover_pdf = render_cover_letter_pdf(
+                PROFILE,
+                app_data.get("company", ""),
+                app_data.get("position", ""),
+                plain_cover,
+                os.path.join(out_dir, f"{cover_name}.pdf"),
+            )
         return {
             "status": "ok",
             "mode": "hybrid",
@@ -951,9 +961,30 @@ def tailor_application(
         }
 
     if not pdflatex_ok:
-        raise RuntimeError(
-            "pdflatex ist lokal nicht installiert. Lösung: Lade in /settings einen eigenen Lebenslauf (PDF) für den Hybrid-Modus hoch, nutze Docker Compose oder installiere TeX Live."
+        from harness.pdf_fallback import render_cover_letter_pdf, render_profile_cv_pdf
+        cover_pdf = render_cover_letter_pdf(
+            PROFILE,
+            app_data.get("company", ""),
+            app_data.get("position", ""),
+            plain_cover,
+            os.path.join(out_dir, f"{cover_name}.pdf"),
         )
+        cv_pdf = render_profile_cv_pdf(PROFILE, os.path.join(out_dir, f"{cv_name}.pdf"))
+        return {
+            "status": "ok",
+            "mode": "pdf_fallback",
+            "pdflatex_missing": True,
+            "app_id": app_id,
+            "company": app_data["company"],
+            "folder": folder_name,
+            "cover_letter_pdf": cover_pdf,
+            "cv_pdf": cv_pdf,
+            "cover_letter_url": f"/output/{folder_name}/{cover_name}.pdf",
+            "cover_letter_text": plain_cover,
+            "cv_url": f"/output/{folder_name}/{cv_name}.pdf",
+            "research_summary": tailored.research_summary,
+            "project_order": tailored.project_order,
+        }
 
     cv_tex_content = render_cv_tex(tailored, selected_projects=selected_projects, photo_filename=photo_filename)
     cv_tex_path = os.path.join(out_dir, f"{cv_name}.tex")

@@ -555,7 +555,8 @@ class TestApplyKitAPI(unittest.TestCase):
 
         self.assertEqual(res["mode"], "hybrid")
         self.assertTrue(res["pdflatex_missing"])
-        self.assertIsNone(res["cover_letter_url"])
+        self.assertTrue(res["cover_letter_url"].endswith(".pdf"))
+        self.assertTrue(os.path.isfile(res["cover_letter_pdf"]))
         self.assertTrue(os.path.isfile(res["cv_pdf"]))
 
     def test_open_folder_and_mail_draft_headless_fallback(self):

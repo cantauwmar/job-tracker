@@ -518,6 +518,17 @@ def get_master_pdf(doc_type: str):
         if ci_matches:
             found_path = ci_matches[0]
 
+    if (not found_path or not os.path.exists(found_path)) and doc_type == "cv":
+        profile = load_profile()
+        is_custom_profile = bool(profile.get("name") and profile.get("name") != "Max Mustermann")
+        has_structured_cv = any(
+            profile.get(k) for k in ("experience", "education", "projects", "summary", "skills_languages")
+        )
+        if is_custom_profile and has_structured_cv:
+            from harness.pdf_fallback import render_profile_cv_pdf
+            fallback_pdf = os.path.join(OUTPUT_DIR, "master_cv_fallback.pdf")
+            found_path = render_profile_cv_pdf(profile, fallback_pdf)
+
     if not found_path or not os.path.exists(found_path):
         raise HTTPException(status_code=404, detail="Master-PDF nicht gefunden")
     return FileResponse(
@@ -525,6 +536,53 @@ def get_master_pdf(doc_type: str):
         media_type="application/pdf",
         filename=os.path.basename(found_path) or fallback_name,
     )
+
+
+class FormQuestionIn(BaseModel):
+    id: str
+    question: str
+    max_length: Optional[int] = 0
+
+
+class AnswerQuestionsRequest(BaseModel):
+    app_id: Optional[int] = None
+    questions: List[FormQuestionIn]
+
+
+@app.post("/api/apply-kit/answer-questions")
+def answer_form_questions_endpoint(req: AnswerQuestionsRequest, session: Session = Depends(db.get_db)):
+    from harness.question_answerer import answer_form_questions
+
+    if not req.questions:
+        return {"status": "ok", "answers": []}
+
+    profile = load_profile()
+    app_context: dict = {}
+    cover_text = ""
+
+    target_id = req.app_id or get_active_apply_id()
+    if target_id:
+        db_app = session.query(db.Application).filter(db.Application.id == target_id).first()
+        if db_app:
+            app_context = {
+                "company": db_app.company or "",
+                "position": db_app.position or "",
+                "notes": db_app.notes or "",
+            }
+            cover_text = load_cover_letter_text(db_app.id) or ""
+
+    try:
+        answers = answer_form_questions(
+            questions=[q.model_dump() for q in req.questions],
+            profile=profile,
+            app_context=app_context,
+            cover_letter=cover_text,
+        )
+        return {"status": "ok", "answers": answers}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"KI-Antwort Fehler: {e}")
 
 
 @app.get("/api/apply-kit/{app_id}")
@@ -713,17 +771,19 @@ def run_mail_sync_endpoint():
 
 
 @app.post("/api/scout/start")
-def start_scout_endpoint():
+def start_scout_endpoint(request: Request):
     global SCOUT_PROCESS
     if SCOUT_PROCESS is not None and SCOUT_PROCESS.poll() is None:
         return {"status": "already_running"}
 
     scout_script = os.path.join(BASE_DIR, "harness", "scout.py")
     log_f = open(SCOUT_LOG_PATH, "w", encoding="utf-8")
+    api_url = str(request.base_url).rstrip("/")
     env = {
         **os.environ,
         "PYTHONUTF8": "1",
         "PYTHONIOENCODING": "utf-8",
+        "CAAT_API_URL": os.getenv("CAAT_API_URL") or api_url,
         "PYTHONPATH": BASE_DIR + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""),
     }
     SCOUT_PROCESS = subprocess.Popen(
