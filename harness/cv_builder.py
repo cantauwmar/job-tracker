@@ -272,6 +272,7 @@ def import_cv_with_llm(
         raise ValueError("Kein GEMINI_API_KEY konfiguriert. Bitte zuerst unter API-Keys eintragen.")
 
     vault = PiiVault(current_profile or {})
+    vault.seed_from_cv_header(raw_text)
     safe_text = vault.scrub(raw_text[:18000])
 
     from google import genai
