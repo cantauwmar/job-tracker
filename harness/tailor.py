@@ -83,15 +83,58 @@ KNOWN_PROJECT_META: Dict[str, Dict[str, str]] = {}
 _PORTFOLIO_CACHE: Dict[str, object] = {"ts": 0.0, "data": []}
 
 
+def _normalize_project_entry(p: dict, idx: int = 0, username: str = "") -> Optional[dict]:
+    """Normalisiert Projekt-Einträge aus GitHub, CV-Builder (title/bullets) oder Legacy-Profilen (name/summary)."""
+    if not isinstance(p, dict):
+        return None
+    title = (p.get("name") or p.get("title") or "").strip()
+    raw_key = (p.get("key") or p.get("repo_name") or "").strip()
+    if not raw_key and not title:
+        return None
+    key = raw_key or re.sub(r"[^a-z0-9_-]+", "-", title.lower()).strip("-") or f"project-{idx + 1}"
+    bullets_raw = p.get("bullets")
+    bullets: List[str] = []
+    if isinstance(bullets_raw, list):
+        bullets = [str(b).strip() for b in bullets_raw if str(b).strip()]
+    elif isinstance(bullets_raw, str) and bullets_raw.strip():
+        bullets = [bullets_raw.strip()]
+    summary = (p.get("summary") or p.get("description") or "").strip()
+    if not summary and bullets:
+        summary = " ".join(bullets)
+    if not summary:
+        summary = title or key
+    return {
+        "key": key,
+        "name": title or key,
+        "repo_name": (p.get("repo_name") or key).strip(),
+        "tech": (p.get("tech") or p.get("stack") or "Software").strip(),
+        "year": (p.get("year") or p.get("period") or "Projekt").strip(),
+        "summary": summary,
+        "bullets": bullets,
+        "has_custom_content": bool(title and (bullets or p.get("summary") or p.get("description"))),
+        "url": (p.get("url") or (f"https://github.com/{username}/{key}" if username and raw_key else "")).strip(),
+    }
+
+
 def get_portfolio_projects(force_refresh: bool = False) -> List[dict]:
-    """Lädt automatisch alle öffentlichen Repos vom GitHub-Portfolio des Nutzers (mit 10-Min-Cache)."""
+    """Lädt Projekt-Showcases: bevorzugt explizite Profil-Projekte, sonst GitHub-Repos oder Beispiel-Fallback."""
+    profile = load_profile() or PROFILE
+    github_url = profile.get("github_url", "")
+    username = github_url.rstrip("/").split("/")[-1] if github_url else ""
+
+    if isinstance(profile.get("projects"), list) and profile["projects"]:
+        custom_projects: List[dict] = []
+        for idx, raw_p in enumerate(profile["projects"]):
+            norm = _normalize_project_entry(raw_p, idx=idx, username=username)
+            if norm:
+                custom_projects.append(norm)
+        if custom_projects:
+            return custom_projects
+
     now = time.time()
     if not force_refresh and _PORTFOLIO_CACHE["data"] and (now - float(_PORTFOLIO_CACHE["ts"]) < 600):
         return list(_PORTFOLIO_CACHE["data"])  # type: ignore
 
-    profile = load_profile() or PROFILE
-    github_url = profile.get("github_url", "")
-    username = github_url.rstrip("/").split("/")[-1] if github_url else ""
     projects: List[dict] = []
 
     if username and username != "username":
@@ -115,24 +158,12 @@ def get_portfolio_projects(force_refresh: bool = False) -> List[dict]:
                         "tech": meta.get("tech") or (repo.get("language") or "Software"),
                         "year": meta.get("year") or "GitHub",
                         "summary": desc,
+                        "bullets": [],
+                        "has_custom_content": False,
                         "url": repo.get("html_url", f"https://github.com/{username}/{name}")
                     })
         except Exception:
             pass
-
-    if not projects and isinstance(profile.get("projects"), list):
-        for p in profile["projects"]:
-            key = p.get("key", "")
-            if key:
-                projects.append({
-                    "key": key,
-                    "name": p.get("title", key),
-                    "repo_name": key,
-                    "tech": p.get("tech", "Software"),
-                    "year": p.get("year", "Projekt"),
-                    "summary": " ".join(p.get("bullets", [])) or p.get("title", key),
-                    "url": f"https://github.com/{username}/{key}" if username else ""
-                })
 
     if not projects:
         # Fallback auf bekannte Projekte
@@ -144,6 +175,8 @@ def get_portfolio_projects(force_refresh: bool = False) -> List[dict]:
                 "tech": meta["tech"],
                 "year": meta["year"],
                 "summary": meta["summary"],
+                "bullets": [],
+                "has_custom_content": False,
                 "url": f"https://github.com/{username}/{key}" if username else ""
             })
 
@@ -294,11 +327,14 @@ def generate_tailored_content(
                 continue
             chosen.append(p)
 
-    enabled_projects = [f"{p['key']} — {p['name']} ({p['summary']})" for p in chosen]
-    project_keys_str = ", ".join(f'"{p["key"]}"' for p in chosen)
+    enabled_projects = [
+        f"{p.get('key', '')} — {p.get('name') or p.get('title') or p.get('key', '')} ({p.get('summary') or ''})"
+        for p in chosen
+    ]
+    project_keys_str = ", ".join(f'"{p.get("key", "")}"' for p in chosen if p.get("key"))
 
     profile = load_profile() or PROFILE
-    projects_summary = ", ".join(p["name"] for p in chosen[:3]) or "Portfolio-Projekte"
+    projects_summary = ", ".join((p.get("name") or p.get("title") or p.get("key", "")) for p in chosen[:3]) or "Portfolio-Projekte"
     degree_info = profile.get("degree", "Studium")
     uni_info = profile.get("university", "Universität")
     avail_info = profile.get("availability", "")
@@ -518,18 +554,26 @@ PROJECT_ALIASES = {
 
 def build_project_block(key: str, all_projects: List[dict]) -> str:
     canonical = PROJECT_ALIASES.get(key, key)
+    for p in all_projects:
+        p_key = p.get("key") or p.get("repo_name") or ""
+        p_canonical = PROJECT_ALIASES.get(p_key, p_key)
+        if p_key in (key, canonical) or p_canonical == canonical:
+            # Benutzerdefinierte Projekte aus dem Profil niemals mit hardcoded PROJECT_BLOCKS überschreiben
+            if p.get("has_custom_content") or canonical not in PROJECT_BLOCKS:
+                title_tex = escape_latex(p.get("name") or p.get("title") or p_key)
+                tech_tex = escape_latex(p.get("tech") or "Software")
+                year_tex = escape_latex(p.get("year") or "Projekt")
+                bullets = p.get("bullets") or []
+                if isinstance(bullets, list) and bullets:
+                    items_tex = "\n".join(f"    \\item {escape_latex(str(b))}" for b in bullets if str(b).strip())
+                else:
+                    items_tex = f"    \\item {escape_latex(p.get('summary') or title_tex)}"
+                return rf"""\textbf{{{title_tex}}} $\mid$ \textit{{{tech_tex}}} \hfill \textbf{{{year_tex}}}\\
+\begin{{cvitems}}
+{items_tex}
+\end{{cvitems}}"""
     if canonical in PROJECT_BLOCKS:
         return PROJECT_BLOCKS[canonical]
-    for p in all_projects:
-        if p["key"] == canonical:
-            title_tex = escape_latex(p["name"])
-            tech_tex = escape_latex(p["tech"])
-            year_tex = escape_latex(p["year"])
-            summary_tex = escape_latex(p["summary"])
-            return rf"""\textbf{{{title_tex}}} $\mid$ \textit{{{tech_tex}}} \hfill \textbf{{{year_tex}}}\\
-\begin{{cvitems}}
-    \item {summary_tex}
-\end{{cvitems}}"""
     return ""
 
 
@@ -603,33 +647,37 @@ def render_cv_tex(
     raw_projects = profile.get("projects")
     if isinstance(raw_projects, list) and raw_projects:
         all_projects = []
-        for idx, p in enumerate(raw_projects, 1):
-            if not isinstance(p, dict) or not p.get("title"):
-                continue
-            bullets = p.get("bullets") or []
-            if isinstance(bullets, str):
-                bullets = [b.strip() for b in bullets.splitlines() if b.strip()]
-            all_projects.append({
-                "key": p.get("key") or f"proj_{idx}",
-                "title": p.get("title", ""),
-                "tech": p.get("tech", ""),
-                "year": p.get("year", ""),
-                "bullets": bullets,
-            })
+        for idx, p in enumerate(raw_projects):
+            norm = _normalize_project_entry(p, idx=idx)
+            if norm:
+                all_projects.append(norm)
     elif profile_override is None:
         all_projects = get_portfolio_projects()
     else:
         all_projects = []
 
     available_keys = [p["key"] for p in all_projects]
+    canon_to_actual = {PROJECT_ALIASES.get(k, k): k for k in available_keys}
     if selected_projects:
-        allowed = [PROJECT_ALIASES.get(k, k) for k in selected_projects]
-        valid_keys = [k for k in allowed if k in available_keys] or available_keys
+        valid_keys: List[str] = []
+        for k in selected_projects:
+            if k in available_keys and k not in valid_keys:
+                valid_keys.append(k)
+            else:
+                mapped = canon_to_actual.get(PROJECT_ALIASES.get(k, k))
+                if mapped and mapped not in valid_keys:
+                    valid_keys.append(mapped)
+        if not valid_keys:
+            valid_keys = available_keys
     else:
         valid_keys = available_keys
 
     proj_order = data.project_order if data is not None else []
-    order = [PROJECT_ALIASES.get(k, k) for k in proj_order if PROJECT_ALIASES.get(k, k) in valid_keys]
+    order: List[str] = []
+    for k in proj_order:
+        actual = k if k in valid_keys else canon_to_actual.get(PROJECT_ALIASES.get(k, k))
+        if actual and actual in valid_keys and actual not in order:
+            order.append(actual)
     for k in valid_keys:
         if k not in order:
             order.append(k)
@@ -907,9 +955,10 @@ def tailor_application(
             "pdflatex ist lokal nicht installiert. Lösung: Lade in /settings einen eigenen Lebenslauf (PDF) für den Hybrid-Modus hoch, nutze Docker Compose oder installiere TeX Live."
         )
 
+    cv_tex_content = render_cv_tex(tailored, selected_projects=selected_projects, photo_filename=photo_filename)
     cv_tex_path = os.path.join(out_dir, f"{cv_name}.tex")
     with open(cv_tex_path, "w", encoding="utf-8") as f:
-        f.write(render_cv_tex(tailored, selected_projects=selected_projects, photo_filename=photo_filename))
+        f.write(cv_tex_content)
 
     cover_pdf = compile_latex(cover_tex_path, out_dir)
     cv_pdf = compile_latex(cv_tex_path, out_dir)
