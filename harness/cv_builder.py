@@ -181,6 +181,27 @@ def get_preset(preset_key: Optional[str]) -> Dict[str, Any]:
     return CV_PRESETS.get(key, CV_PRESETS["general"])
 
 
+_IT_PRESET_HINT_RE = re.compile(
+    r"\b(informatik|computer\s*science|software|developer|entwickl\w*|data\s*science|machine\s*learning|python|java|javascript|typescript|c\+\+|devops|cyber)\b",
+    re.IGNORECASE,
+)
+
+
+def get_profile_preset(profile: Optional[dict]) -> Dict[str, Any]:
+    """Liest das gesetzte Preset oder leitet bei fehlendem Feld automatisch IT/Engineering aus dem Profil ab."""
+    prof = profile if isinstance(profile, dict) else {}
+    explicit = (prof.get("cv_preset") or "").strip().lower()
+    if explicit in CV_PRESETS:
+        return CV_PRESETS[explicit]
+    probe = " ".join(
+        str(prof.get(k) or "")
+        for k in ("degree", "study_focus", "skills_languages", "skills_tools", "github_url")
+    )
+    if (prof.get("github_url") or "").strip() or _IT_PRESET_HINT_RE.search(probe):
+        return CV_PRESETS["it_engineering"]
+    return CV_PRESETS["general"]
+
+
 def extract_cv_text_from_bytes(filename: str, content_bytes: bytes) -> str:
     """Extrahiert Klartext lokal aus PDF (pypdf) oder DOCX (stdlib zipfile+XML)."""
     ext = os.path.splitext(filename or "")[1].lower()

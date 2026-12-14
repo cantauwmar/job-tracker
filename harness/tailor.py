@@ -231,6 +231,8 @@ def escape_latex(text: str) -> str:
     """Escaped Sonderzeichen für LaTeX und wandelt **fett** sauber in \\textbf{fett} um."""
     if not text:
         return ""
+    # Altlasten wie bereits im Profil gespeichertes `\&` zuerst normalisieren, um Doppel-Escaping (`\textbackslash{}\&`) zu verhindern
+    text = re.sub(r"\\([&%$#_])", r"\1", text)
     text = _LATEX_ESCAPE_RE.sub(lambda m: _LATEX_ESCAPE_MAP[m.group(0)], text)
     # Markdown **bold** -> LaTeX \textbf{bold}
     text = re.sub(r"\*\*(.+?)\*\*", r"\\textbf{\1}", text)
@@ -347,10 +349,10 @@ def generate_tailored_content(
     ]
     project_keys_str = ", ".join(f'"{p.get("key", "")}"' for p in chosen if p.get("key"))
 
-    from harness.cv_builder import _normalize_education_list, _normalize_experience_list, get_preset
+    from harness.cv_builder import _normalize_education_list, _normalize_experience_list, get_profile_preset
 
     profile = load_profile() or PROFILE
-    preset = get_preset(profile.get("cv_preset"))
+    preset = get_profile_preset(profile)
     preset_label = preset.get("label", "Allgemein")
     projects_heading = preset["headings"]["projects"]
     focus_label = preset["skill_labels"]["focus"]
@@ -447,10 +449,10 @@ REGELN FÜR DEN OUTPUT (JSON):
 
 
 def render_cover_letter_tex(data: TailoredApplication) -> str:
-    from harness.cv_builder import get_preset
+    from harness.cv_builder import get_profile_preset
 
     profile = load_profile() or PROFILE
-    preset = get_preset(profile.get("cv_preset"))
+    preset = get_profile_preset(profile)
     company_tex = escape_latex(data.recipient_company)
     contact_tex = escape_latex(data.recipient_contact)
     city_tex = escape_latex(data.recipient_city_line)
@@ -664,10 +666,10 @@ def render_cv_tex(
     photo_filename: Optional[str] = None,
     profile_override: Optional[dict] = None,
 ) -> str:
-    from harness.cv_builder import get_preset
+    from harness.cv_builder import get_profile_preset
 
     profile = profile_override if profile_override is not None else (load_profile() or PROFILE)
-    preset = get_preset(profile.get("cv_preset"))
+    preset = get_profile_preset(profile)
     headings = preset["headings"]
     skill_labels = preset["skill_labels"]
 

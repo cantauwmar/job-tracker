@@ -275,17 +275,21 @@ def _call_gemini(
     from google import genai
     from google.genai.types import HttpOptions, HttpRetryOptions
 
+    keys_to_try: List[str] = []
     if client is None:
-        key = _resolve_api_key("gemini", tier=tier, api_key=api_key)
-        if not key:
+        primary_key = _resolve_api_key("gemini", tier=tier, api_key=api_key)
+        if not primary_key:
             raise ValueError("GEMINI_API_KEY ist nicht gesetzt (siehe /settings).")
-        client = genai.Client(
-            api_key=key,
-            http_options=HttpOptions(
-                timeout=max(5000, int(timeout * 1000)),
-                retry_options=HttpRetryOptions(attempts=1),
-            ),
-        )
+        keys_to_try.append(primary_key)
+        if api_key is None:
+            for extra in (
+                (os.getenv("GEMINI_API_KEY") or "").strip(),
+                (os.getenv("GEMINI_PRO_API_KEY") or "").strip(),
+            ):
+                if extra and extra not in keys_to_try:
+                    keys_to_try.append(extra)
+    else:
+        keys_to_try.append("")
 
     cfg: Dict[str, Any] = {"temperature": temperature}
     if schema is not None:
@@ -293,22 +297,42 @@ def _call_gemini(
         cfg["response_schema"] = schema
 
     last_err: Optional[Exception] = None
-    for model_name in _gemini_models_for_call(tier, models):
-        try:
-            res = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=cfg,
-            )
-            if schema is not None:
-                return schema.model_validate_json(res.text)
-            return (res.text or "").strip()
-        except Exception as e:
-            last_err = e
-            err_msg = str(e)
-            if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg or "503" in err_msg or "UNAVAILABLE" in err_msg:
-                time.sleep(1.0)
-            continue
+    model_list = _gemini_models_for_call(tier, models)
+    for k_idx, key in enumerate(keys_to_try):
+        active_client = client or genai.Client(
+            api_key=key,
+            http_options=HttpOptions(
+                timeout=max(5000, int(timeout * 1000)),
+                retry_options=HttpRetryOptions(attempts=1),
+            ),
+        )
+        for model_name in model_list:
+            for attempt in range(2):
+                try:
+                    res = active_client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=cfg,
+                    )
+                    if schema is not None:
+                        return schema.model_validate_json(res.text)
+                    return (res.text or "").strip()
+                except Exception as e:
+                    last_err = e
+                    err_msg = str(e)
+                    if attempt == 0 and ("503" in err_msg or "UNAVAILABLE" in err_msg or "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg):
+                        time.sleep(2.0)
+                        continue
+                    break
+        if k_idx + 1 < len(keys_to_try):
+            time.sleep(1.0)
+
+    err_str = str(last_err or "")
+    if "503" in err_str or "UNAVAILABLE" in err_str:
+        raise RuntimeError(
+            "Gemini ist aktuell überlastet (503 UNAVAILABLE) — bitte kurz warten und erneut versuchen "
+            "oder in /settings#keys auf einen anderen KI-Anbieter (z. B. OpenAI/Claude/Mistral) wechseln."
+        )
     raise RuntimeError(f"Gemini Aufruf fehlgeschlagen: {last_err}")
 
 

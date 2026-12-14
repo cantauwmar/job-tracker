@@ -325,6 +325,23 @@ class TestCoverLetterPdfLatexCompile(unittest.TestCase):
                 self.assertTrue(os.path.isfile(pdf_path))
                 self.assertGreater(os.path.getsize(pdf_path), 1000)
 
+    def test_legacy_preescaped_ampersand_and_inferred_it_preset(self):
+        self.assertEqual(tailor.escape_latex(r"Algorithmen \& Datenstrukturen"), r"Algorithmen \& Datenstrukturen")
+        prof = {
+            "name": "Erika Mustermann",
+            "degree": "B.Sc. Informatik",
+            "university": "TU Berlin",
+            "study_focus": r"Algorithmen \& Datenstrukturen",
+            "skills_languages": "Python, C",
+            "projects": [{"title": "CAAT", "tech": "Python", "year": "2026", "bullets": ["FastAPI"]}],
+        }
+        tex = tailor.render_cv_tex(profile_override=prof)
+        self.assertNotIn(r"\textbackslash{}", tex)
+        self.assertIn(r"\cvsection{Ausbildung}", tex)
+        self.assertIn(r"\cvsection{Ausgewählte Projekte}", tex)
+        self.assertNotIn(r"Aus- \& Weiterbildung", tex)
+        self.assertNotIn(r"Projekte \& Engagement", tex)
+
 
 if __name__ == "__main__":
     unittest.main()

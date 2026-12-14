@@ -152,10 +152,10 @@ def render_profile_cv_pdf(profile: dict, out_path: str) -> str:
         _normalize_certificates_list,
         _normalize_education_list,
         _normalize_experience_list,
-        get_preset,
+        get_profile_preset,
     )
 
-    preset = get_preset(profile.get("cv_preset"))
+    preset = get_profile_preset(profile)
     headings = preset["headings"]
     skill_labels = preset["skill_labels"]
 
