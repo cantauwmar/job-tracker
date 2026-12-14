@@ -110,6 +110,52 @@ function matchApplicationToTab(applications, tabUrl, tabTitle) {
 
   let bestUrlMatch = null;
   let bestCompanyMatch = null;
+  let bestPositionMatch = null;
+
+  const POSITION_STOPWORDS = new Set([
+    "m", "w", "d", "f", "x", "mwd", "gn", "all", "genders", "the", "and", "und",
+    "for", "für", "at", "bei", "in", "mit", "von", "zu", "zum", "zur", "der",
+    "die", "das", "ein", "eine", "als", "or", "oder", "gmbh", "ag", "se"
+  ]);
+
+  function getPositionMatchScore(position) {
+    const normPos = normalizeText(position);
+    const foldedPos = normalizeText(foldUmlautsStr(position));
+    if (!normPos) return 0;
+    if (containsPhrase(normTabTitle, normPos) || containsPhrase(foldedTabTitle, foldedPos)) {
+      return 55;
+    }
+    const posTokens = Array.from(new Set(
+      normPos.split(" ").filter((t) => t.length >= 2 && !POSITION_STOPWORDS.has(t))
+    ));
+    const foldedPosTokens = Array.from(new Set(
+      foldedPos.split(" ").filter((t) => t.length >= 2 && !POSITION_STOPWORDS.has(t))
+    ));
+    if (posTokens.length === 0) return 0;
+
+    let hits = 0;
+    let nonGenericHits = 0;
+    for (let i = 0; i < posTokens.length; i++) {
+      const tok = posTokens[i];
+      const ftok = foldedPosTokens[i] || tok;
+      if (containsPhrase(normTabTitle, tok) || containsPhrase(foldedTabTitle, ftok)) {
+        hits++;
+        if (!GENERIC_WORDS.has(tok) && !GENERIC_WORDS.has(ftok)) {
+          nonGenericHits++;
+        }
+      }
+    }
+    if (nonGenericHits >= 1 && (hits >= 2 || (posTokens.length === 1 && hits === 1))) {
+      return 40 + Math.min(15, hits * 4);
+    }
+    return 0;
+  }
+
+  const isApplyLikePage = Boolean(
+    tabParts &&
+    (ATS_HOSTS.has(tabParts.host) ||
+      /smart-apply|apply|bewerb|karriere|career|jobs?/i.test(decodedUrl))
+  );
 
   for (const app of applications) {
     if (!app) continue;
@@ -140,7 +186,9 @@ function matchApplicationToTab(applications, tabUrl, tabTitle) {
       }
     }
 
-    // 2. Company name match in tabUrl or tabTitle (including umlaut-folded slugs)
+    const posScore = getPositionMatchScore(app.position);
+
+    // 2. Company name match in tabUrl or tabTitle (including umlaut-folded slugs and <4-char names)
     const normComp = normalizeCompany(app.company);
     const foldedComp = normalizeCompany(foldUmlautsStr(app.company));
     if (normComp && normComp.length >= 2 && !GENERIC_WORDS.has(normComp) && !GENERIC_WORDS.has(foldedComp)) {
@@ -176,10 +224,10 @@ function matchApplicationToTab(applications, tabUrl, tabTitle) {
         }
       }
 
-      // Token-level fallback for multi-word company names (e.g. "Acme Robotics" -> "Acme")
+      // Token-level fallback for multi-word company names (e.g. "IVU Traffic" -> "ivu", "WTG Holding" -> "wtg")
       if (compScore === 0) {
-        const tokens = normComp.split(" ").filter((t) => t.length >= 4 && !GENERIC_WORDS.has(t));
-        const foldedTokens = foldedComp.split(" ").filter((t) => t.length >= 4 && !GENERIC_WORDS.has(t));
+        const tokens = normComp.split(" ").filter((t) => t.length >= 3 && !GENERIC_WORDS.has(t));
+        const foldedTokens = foldedComp.split(" ").filter((t) => t.length >= 3 && !GENERIC_WORDS.has(t));
         const primary = tokens[0] || "";
         const foldedPrimary = foldedTokens[0] || "";
         if (
@@ -191,16 +239,25 @@ function matchApplicationToTab(applications, tabUrl, tabTitle) {
       }
 
       if (compScore > 0) {
-        const totalScore = compScore * 10 + sw;
+        const totalScore = compScore * 10 + sw + (posScore > 0 ? 0.5 : 0);
         if (!bestCompanyMatch || totalScore > bestCompanyMatch.score) {
           bestCompanyMatch = { app, reason: "company", score: totalScore };
         }
+      }
+    }
+
+    // 3. Position-title fallback for StepStone Smart-Apply UUID URLs & ATS pages without company in title
+    if (isApplyLikePage && posScore > 0) {
+      const totalScore = posScore * 10 + sw;
+      if (!bestPositionMatch || totalScore > bestPositionMatch.score) {
+        bestPositionMatch = { app, reason: "position", score: totalScore };
       }
     }
   }
 
   if (bestUrlMatch) return { app: bestUrlMatch.app, reason: "url" };
   if (bestCompanyMatch) return { app: bestCompanyMatch.app, reason: "company" };
+  if (bestPositionMatch) return { app: bestPositionMatch.app, reason: "position" };
   return null;
 }
 
@@ -225,21 +282,27 @@ function updateMatchBadge(mode) {
 function updatePdfBadge(kit) {
   const badge = document.getElementById("pdfStatusBadge");
   if (!badge || !kit) return;
+  const hasCvUrl = Boolean(kit.cv_url && String(kit.cv_url).trim());
   if (kit.tailoring_in_progress) {
     badge.style.background = "rgba(251, 191, 36, 0.14)";
     badge.style.borderColor = "#fbbf24";
     badge.style.color = "#fbbf24";
     badge.textContent = "⏳ Maßgeschneiderte PDFs werden generiert...";
-  } else if (kit.has_tailored_pdfs) {
+  } else if (kit.has_tailored_pdfs && hasCvUrl) {
     badge.style.background = "rgba(52, 211, 153, 0.14)";
     badge.style.borderColor = "#34d399";
     badge.style.color = "#34d399";
     badge.textContent = `Tailored PDFs bereit (${kit.cv_filename})`;
-  } else {
+  } else if (hasCvUrl) {
     badge.style.background = "#1b2434";
     badge.style.borderColor = "rgba(255,255,255,0.1)";
     badge.style.color = "#94a3b8";
     badge.textContent = "Standard Master-PDFs aktiv";
+  } else {
+    badge.style.background = "rgba(248, 113, 113, 0.14)";
+    badge.style.borderColor = "#f87171";
+    badge.style.color = "#f87171";
+    badge.textContent = "Kein Lebenslauf hinterlegt";
   }
 }
 
@@ -482,10 +545,16 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       .join(" ");
   }
 
-  const WIDGET_SELECTOR = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [aria-haspopup="listbox"]';
+  const WIDGET_SELECTOR = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [aria-haspopup="listbox"], mat-select';
 
   function isAutofillableElement(el) {
     if (!el || el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+    const elType = (el.type || "").toLowerCase();
+    if (elType === "hidden" || elType === "search") return false;
+    if ((el.getAttribute("role") || "").toLowerCase() === "searchbox") return false;
+    if (el.closest && el.closest('header, footer, nav, [role="banner"], [role="contentinfo"], [role="search"], [hidden], [aria-hidden="true"]')) {
+      return false;
+    }
     try {
       const st = window.getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
@@ -495,10 +564,32 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
         if (rect.width <= 1 || rect.height <= 1 || rect.left < -999 || rect.top < -999) return false;
       }
     } catch (e) {}
+    const elMeta = `${el.name || ""} ${el.id || ""} ${el.className || ""} ${el.placeholder || ""} ${el.getAttribute("aria-label") || ""}`.toLowerCase();
+    if (/(newsletter|job[-_\s]?alert|stellenalarm|suchbegriff|search[-_\s]?(query|box|input|term))/.test(elMeta)) {
+      return false;
+    }
+    const isCombobox = (el.getAttribute("role") || "").toLowerCase() === "combobox";
+    if (!isCombobox) {
+      const searchAttrs = [
+        el.name || "",
+        el.id || "",
+        el.placeholder || "",
+        el.getAttribute("aria-label") || "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (/\b(suche|search|jobsuche|stellensuche)\b/.test(searchAttrs)) {
+        return false;
+      }
+      const lbl = findLabelFor(el) || (el.closest ? el.closest("label") : null);
+      if (lbl && /(newsletter|job[-_\s]?alert|stellenalarm|suchbegriff|\bsuche\b|\bsearch\b)/.test(extractTextExcludingWidgets(lbl).toLowerCase())) {
+        return false;
+      }
+    }
     const form = el.closest ? el.closest("form") : null;
     if (form) {
       const fMeta = `${form.getAttribute("action") || ""} ${form.id || ""} ${form.className || ""} ${form.getAttribute("role") || ""}`.toLowerCase();
-      if (/(newsletter|subscribe|alert|search|suche|login|signin)/.test(fMeta)) return false;
+      if (/\b(newsletter|subscribe|job[-_\s]?alert|stellenalarm|alert|search|suche|login|signin|cookie|consent)\b/.test(fMeta)) return false;
     }
     return true;
   }
@@ -527,7 +618,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       }
       if (
         cur.matches &&
-        cur.matches('div, td, li, section, fieldset, [role="group"]')
+        cur.matches('div, td, li, section, fieldset, [role="group"], mat-form-field')
       ) {
         const txt = extractTextExcludingWidgets(cur);
         if (txt.length > 0 && txt.length <= 220 && !ancestorTexts.includes(txt)) {
@@ -574,6 +665,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
     el.dispatchEvent(new FocusEvent("blur", { bubbles: true, composed: true }));
+    if (!el.value || el.value.trim().length === 0) return false;
     el.style.outline = "2px solid #38bdf8";
     return true;
   }
@@ -588,6 +680,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     ["weiblich", "female", "woman", "w", "f"],
     ["germany", "deutschland", "de", "deu", "bundesrepublik deutschland", "federal republic of germany"],
     ["deutsch", "german", "deutsche", "deutscher", "deutschland", "germany", "de"],
+    ["+49", "49", "0049", "germany 49", "deutschland 49", "de 49"],
     ["b sc", "bsc", "b.sc.", "bachelor", "bachelor of science", "bachelors"],
     ["b a", "ba", "b.a.", "bachelor of arts"],
     ["m sc", "msc", "m.sc.", "master", "master of science", "masters"],
@@ -734,7 +827,33 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     return val;
   }
 
-  function formatExpectedGraduation(raw, inputType) {
+  function splitStreetAndHouseNumber(rawStreet) {
+    const s = String(rawStreet || "").trim();
+    if (!s) return { streetName: "", houseNumber: "" };
+    const m = s.match(/^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$/);
+    if (m) return { streetName: m[1].trim(), houseNumber: m[2].trim() };
+    return { streetName: s, houseNumber: "" };
+  }
+
+  function isTextDateField(hint, inputType) {
+    if (inputType === "date") return false;
+    if (/(tt\.mm\.jjjj|dd\.mm\.yyyy|dd\/mm\/yyyy|yyyy-mm-dd|jjjj|eintrittsdatum|frühestes\s*eintrittsdatum|datum\s*\(|date\s*\()/.test(hint)) {
+      return true;
+    }
+    if (/\b(start\s*date|startdatum|datum|date)\b/.test(hint) && !/(verfügbarkeit|availability)/.test(hint)) {
+      return true;
+    }
+    return false;
+  }
+
+  function formatIsoToField(isoDate, hint, inputType) {
+    const m = String(isoDate || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return isoDate || "";
+    if (inputType === "date" || /yyyy-mm-dd/.test(hint)) return `${m[1]}-${m[2]}-${m[3]}`;
+    return `${m[3]}.${m[2]}.${m[1]}`;
+  }
+
+  function formatExpectedGraduation(raw, inputType, hint = "") {
     const val = String(raw || "").trim();
     if (!val) return "";
     const m = val.match(/^(\d{2})\/(\d{4})$/);
@@ -742,13 +861,40 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       if (m) return `${m[2]}-${m[1]}`;
       const isoM = val.match(/^(\d{4})-(\d{2})/);
       if (isoM) return `${isoM[1]}-${isoM[2]}`;
-    } else if (inputType === "date") {
-      if (m) return `${m[2]}-${m[1]}-01`;
-      const isoD = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (isoD) return val;
+    } else if (inputType === "date" || isTextDateField(hint, inputType)) {
+      const iso = m ? `${m[2]}-${m[1]}-01` : (/^(\d{4})-(\d{2})-(\d{2})$/.test(val) ? val : "");
+      if (iso) return formatIsoToField(iso, hint, inputType);
     }
     return val;
   }
+
+  const allSelectsPre = queryAllDeep("select");
+  const allCombosPre = queryAllDeep('[role="combobox"], [aria-haspopup="listbox"], mat-select');
+  const countryCodeSelects = new Set();
+  for (const sel of allSelectsPre) {
+    if (sel.disabled || !isAutofillableElement(sel)) continue;
+    const h = getFieldHint(sel);
+    const dialOpts = Array.from(sel.options || []).filter((o) => /(\(\+\d+\)|^\s*\+\d{1,3}\b)/.test(getRawText(o)));
+    if (
+      /(vorwahl|ländervorwahl|country[-_\s]?code|dial[-_\s]?code|calling[-_\s]?code|phone[-_\s]?code|telefonvorwahl)/.test(h) ||
+      dialOpts.length >= 2
+    ) {
+      countryCodeSelects.add(sel);
+    }
+  }
+  const hasCountryCodeDropdown =
+    countryCodeSelects.size > 0 ||
+    allCombosPre.some((cb) => {
+      if (cb.tagName === "SELECT" || cb.disabled || !isAutofillableElement(cb)) return false;
+      return /(vorwahl|ländervorwahl|country[-_\s]?code|dial[-_\s]?code|calling[-_\s]?code|phone[-_\s]?code|telefonvorwahl)/.test(getFieldHint(cb));
+    });
+
+  const allTextInputsPre = queryAllDeep('input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])');
+  const hasHouseNumberField = allTextInputsPre.some((el) => {
+    if (el.disabled || el.readOnly || !isAutofillableElement(el)) return false;
+    const h = getFieldHint(el);
+    return /(hausnummer|house[-_\s]?number|haus[-_\s]?nr\.?|\bhnr\b|street[-_\s]?number)/.test(h) && !/(stra(ß|ss)e|\bstreet\b(?!\s*number))/.test(h);
+  });
 
   function resolveFieldTarget(hint, tagName, inputType, todayIso, allowTypeFallback = true) {
     const isTextarea = tagName === "TEXTAREA";
@@ -762,8 +908,19 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     if ((allowTypeFallback && inputType === "email") || /(e-?mail|mailadresse)/.test(hint)) {
       return { field: "apply_email", value: profile.apply_email || profile.email || "" };
     }
+    if (
+      (tagName === "SELECT" || inputType === "combobox") &&
+      /(vorwahl|ländervorwahl|country[-_\s]?code|dial[-_\s]?code|calling[-_\s]?code|phone[-_\s]?code|telefonvorwahl)/.test(hint)
+    ) {
+      const dialMatch = String(profile.phone || "").trim().match(/^(\+\d{1,3})/);
+      return { field: "phone_country_code", value: dialMatch ? dialMatch[1] : "+49" };
+    }
     if ((allowTypeFallback && inputType === "tel") || /(telefon|phone|mobil|handy|rufnummer|\btel\b)/.test(hint)) {
-      return { field: "phone", value: profile.phone || "" };
+      let phoneVal = String(profile.phone || "").trim();
+      if (hasCountryCodeDropdown && /^(?:\+49|0049)/.test(phoneVal)) {
+        phoneVal = phoneVal.replace(/^(?:\+49|0049)[\s\-/()]*/, "").trim();
+      }
+      return { field: "phone", value: phoneVal };
     }
     if (/linkedin/.test(hint)) {
       return { field: "linkedin_url", value: profile.linkedin_url || "" };
@@ -806,7 +963,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       return { field: "country", value: profile.country || "" };
     }
     if (/(abschlussdatum|voraussichtlicher?\s*(studien)?abschluss|expected\s*graduation|graduation\s*(date|month|year)|studienende|geplanter\s*abschluss)/.test(hint)) {
-      return { field: "expected_graduation", value: formatExpectedGraduation(profile.expected_graduation, inputType) };
+      return { field: "expected_graduation", value: formatExpectedGraduation(profile.expected_graduation, inputType, hint) };
     }
     if (/(universität|university|hochschule|bildungseinrichtung|college|\buni\b)/.test(hint)) {
       return { field: "university", value: profile.university || "" };
@@ -841,8 +998,14 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       return { field: isAnnual ? "expected_annual_wage" : "expected_wage", value: val };
     }
     if (/(eintritt|einstieg|startdatum|start[-_\s]?date|verfügbar|available|availability|earliest|frühestmöglich|arbeitsbeginn|beginn)/.test(hint)) {
-      const val = inputType === "date" ? todayIso : (profile.availability || "Ab sofort");
+      const val =
+        inputType === "date" || isTextDateField(hint, inputType)
+          ? formatIsoToField(todayIso, hint, inputType)
+          : (profile.availability || "Ab sofort");
       return { field: "availability", value: val };
+    }
+    if (inputType === "date" && !/(geburt|birth)/.test(hint)) {
+      return { field: "date", value: todayIso };
     }
     if (/(first[-_\s]?name|vorname|given[-_\s]?name)/.test(hint)) {
       return { field: "first_name", value: profile.first_name || "" };
@@ -856,14 +1019,25 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
     ) {
       return { field: "name", value: profile.name || "" };
     }
-    if (/(street|stra(ß|ss)e|hausnummer|address|adresse|anschrift)/.test(hint) && !/email|mail/.test(hint)) {
-      return { field: "street", value: profile.street || "" };
-    }
     if (/(zip|plz|postleitzahl|postal)/.test(hint)) {
       return { field: "zip", value: profile.zip || "" };
     }
-    if (/(city|stadt|wohnort|\bort\b)/.test(hint) && !/arbeitsort|standort|geburtsort|birth/.test(hint)) {
+    if (/(city|stadt|wohnort|\bort\b|town|locality|address[-_\s]?level2)/.test(hint) && !/arbeitsort|standort|geburtsort|birth/.test(hint)) {
       return { field: "city", value: profile.city || "" };
+    }
+    if (
+      /(hausnummer|house[-_\s]?number|haus[-_\s]?nr\.?|\bhnr\b|street[-_\s]?number)/.test(hint) &&
+      !/(stra(ß|ss)e|\bstreet\b(?!\s*number))/.test(hint)
+    ) {
+      return { field: "house_number", value: splitStreetAndHouseNumber(profile.street).houseNumber };
+    }
+    if (
+      /(street|stra(ß|ss)e|hausnummer|address|adresse|anschrift)/.test(hint) &&
+      !/email|mail|city|stadt|wohnort|town|locality|address[-_\s]?level[12]|bundesland|\bstate\b|province|region|zip|plz|postal/.test(hint)
+    ) {
+      const useStreetOnly = hasHouseNumberField && !/(hausnummer|house[-_\s]?number|\bhnr\b)/.test(hint);
+      const val = useStreetOnly ? splitStreetAndHouseNumber(profile.street).streetName : (profile.street || "");
+      return { field: "street", value: val };
     }
     return null;
   }
@@ -907,7 +1081,10 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
         (curOpt && isPlaceholderOption(getRawText(curOpt), curOpt.value));
       if (!curIsEmptyOrDefault) continue;
 
-      const match = resolveFieldTargetForElement(sel, "SELECT", "select", todayIso);
+      const dialMatch = String(profile.phone || "").trim().match(/^(\+\d{1,3})/);
+      const match = countryCodeSelects.has(sel)
+        ? { field: "phone_country_code", value: dialMatch ? dialMatch[1] : "+49" }
+        : resolveFieldTargetForElement(sel, "SELECT", "select", todayIso);
       if (!match || !match.value) continue;
 
       const opts = Array.from(sel.options).map((o) => ({
@@ -924,13 +1101,15 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
         sel.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
         sel.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
         sel.dispatchEvent(new FocusEvent("blur", { bubbles: true, composed: true }));
-        sel.style.outline = "2px solid #38bdf8";
-        filled++;
+        if (sel.value === best.el.value || best.el.selected) {
+          sel.style.outline = "2px solid #38bdf8";
+          filled++;
+        }
       }
     }
 
     // 3. input[type="radio"] groups
-    const radios = queryAllDeep('input[type="radio"]').filter((r) => !r.disabled);
+    const radios = queryAllDeep('input[type="radio"]').filter((r) => !r.disabled && isAutofillableElement(r));
     const radioGroups = new Map();
     let unnamedCounter = 0;
     for (const r of radios) {
@@ -1011,15 +1190,17 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
         best.el.checked = true;
         best.el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
         best.el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
-        const lbl = best.el.closest("label") || findLabelFor(best.el);
-        if (lbl) lbl.style.outline = "2px solid #38bdf8";
-        else best.el.style.outline = "2px solid #38bdf8";
-        filled++;
+        if (best.el.checked) {
+          const lbl = best.el.closest("label") || findLabelFor(best.el);
+          if (lbl) lbl.style.outline = "2px solid #38bdf8";
+          else best.el.style.outline = "2px solid #38bdf8";
+          filled++;
+        }
       }
     }
 
-    // 4. [role="combobox"] and [aria-haspopup="listbox"] widgets (e.g. join.com / React Select / MUI)
-    const comboboxes = queryAllDeep('[role="combobox"], [aria-haspopup="listbox"]');
+    // 4. [role="combobox"], [aria-haspopup="listbox"], and mat-select widgets (join.com / React Select / MUI / Angular Material)
+    const comboboxes = queryAllDeep('[role="combobox"], [aria-haspopup="listbox"], mat-select');
     const seenCombo = new Set();
 
     for (const cb of comboboxes) {
@@ -1027,6 +1208,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       seenCombo.add(cb);
       if (cb.tagName === "SELECT") continue;
       if (cb.disabled || cb.getAttribute("aria-disabled") === "true") continue;
+      if (!isAutofillableElement(cb)) continue;
 
       const existingVal = cb.tagName === "INPUT" ? (cb.value || "").trim() : getRawText(cb);
       const placeholderAttr = (cb.getAttribute("placeholder") || cb.getAttribute("data-placeholder") || "").toLowerCase();
@@ -1050,24 +1232,24 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
           for (const idPart of listboxId.split(/\s+/)) {
             const lb = findByIdInRoot(cb, idPart);
             if (lb && lb.getAttribute("aria-hidden") !== "true") {
-              found.push(...Array.from(lb.querySelectorAll('[role="option"]')));
+              found.push(...Array.from(lb.querySelectorAll('[role="option"], mat-option')));
             }
           }
         }
         if (found.length === 0) {
-          const localContainer = cb.closest("div, section, fieldset") || cb.parentElement;
+          const localContainer = cb.closest("div, section, fieldset, mat-form-field") || cb.parentElement;
           if (localContainer) {
-            found = Array.from(localContainer.querySelectorAll('[role="listbox"]:not([aria-hidden="true"]) [role="option"], [role="option"]'));
+            found = Array.from(localContainer.querySelectorAll('[role="listbox"]:not([aria-hidden="true"]) [role="option"], [role="option"], mat-option'));
           }
         }
         if (found.length === 0) {
-          const openLbs = queryAllDeep('[role="listbox"]').filter((lb) => {
+          const openLbs = queryAllDeep('[role="listbox"], .mat-mdc-select-panel, .mat-select-panel').filter((lb) => {
             if (lb.getAttribute("aria-hidden") === "true" || lb.hidden) return false;
             const st = window.getComputedStyle(lb);
             return st.display !== "none" && st.visibility !== "hidden";
           });
           for (const lb of openLbs) {
-            found.push(...Array.from(lb.querySelectorAll('[role="option"]')));
+            found.push(...Array.from(lb.querySelectorAll('[role="option"], mat-option')));
           }
         }
         return found;
@@ -1119,11 +1301,16 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
         }
       }
       if (count > 0) {
-        inputEl.files = dt.files;
-        inputEl.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-        inputEl.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+        try {
+          inputEl.files = dt.files;
+          inputEl.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+          inputEl.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+          return inputEl.files && inputEl.files.length > 0 ? inputEl.files.length : 0;
+        } catch (e) {
+          return 0;
+        }
       }
-      return count;
+      return 0;
     }
 
     const CATEGORY_RE = /(lebenslauf|\bcv\b|resume|anschreiben|\bcover\b|motivation|begleitschreiben|zeugnis|arbeitszeugnis|studienzeugnis|transcript|noten|notenspiegel|immatrikulation|studienbescheinigung|leistungsübersicht|leistungsnachweis|certificate|grades|andere|sonstige|\bother\b|weitere|additional|supporting|unterlagen|dokumente|attachments)/;
@@ -1154,7 +1341,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       return attrHint;
     }
 
-    const fileInputs = queryAllDeep('input[type="file"]');
+    const fileInputs = queryAllDeep('input[type="file"]').filter((inp) => !inp.disabled);
     const classified = fileInputs.map((inp) => {
       const hint = getFileInputLabel(inp);
       let role = "unknown";
@@ -1172,6 +1359,7 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
       return { inp, role };
     });
 
+    const hasCvSlot = classified.some((c) => c.role === "cv");
     const hasCoverSlot = classified.some((c) => c.role === "cover");
     const hasTranscriptSlot = classified.some((c) => c.role === "transcript");
 
@@ -1196,23 +1384,56 @@ async function autofillInPage(kit, pdfPayloads, fillText = true, fillFiles = tru
           filesAttached += attachFiles(inp, inp.multiple ? otherSpecs : [otherSpecs[0]]);
         }
       } else if (role === "bundle" || (role === "unknown" && fileInputs.length === 1)) {
-        if (inp.multiple) {
-          const specs = [
-            { b64: pdfPayloads.cv, name: kit.cv_filename || "Lebenslauf.pdf" },
-            { b64: pdfPayloads.cover, name: kit.cover_filename || "Anschreiben.pdf" },
-          ];
-          if (pdfPayloads.transcript) {
-            specs.push({ b64: pdfPayloads.transcript, name: kit.transcript_filename || "Studienzeugnis.pdf" });
-          }
-          filesAttached += attachFiles(inp, specs);
-        } else {
-          filesAttached += attachFiles(inp, [{ b64: pdfPayloads.cv, name: kit.cv_filename || "Lebenslauf.pdf" }]);
+        const bundleSpecs = [];
+        if (!hasCvSlot && pdfPayloads.cv) {
+          bundleSpecs.push({ b64: pdfPayloads.cv, name: kit.cv_filename || "Lebenslauf.pdf" });
+        }
+        if (!hasCoverSlot && pdfPayloads.cover) {
+          bundleSpecs.push({ b64: pdfPayloads.cover, name: kit.cover_filename || "Anschreiben.pdf" });
+        }
+        if (!hasTranscriptSlot && pdfPayloads.transcript) {
+          bundleSpecs.push({ b64: pdfPayloads.transcript, name: kit.transcript_filename || "Studienzeugnis.pdf" });
+        }
+        if (bundleSpecs.length > 0) {
+          filesAttached += attachFiles(inp, inp.multiple ? bundleSpecs : [bundleSpecs[0]]);
         }
       }
     }
   }
 
-  return { filled, filesAttached };
+  let hint = null;
+  if (filled === 0 && filesAttached === 0) {
+    const isVisibleNode = (el) => {
+      if (!el || el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+      try {
+        const st = window.getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
+        if (document.documentElement.getBoundingClientRect().width > 0) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 1 || rect.height <= 1) return false;
+        }
+        return true;
+      } catch (e) {
+        return true;
+      }
+    };
+    const applyTrigger = queryAllDeep('a[href*="#apply"], a[href*="bewerb"], button, [role="button"]').find((el) => {
+      if (!isVisibleNode(el)) return false;
+      const href = (el.getAttribute("href") || "").toLowerCase();
+      const txt = getRawText(el).toLowerCase();
+      return href.includes("#apply") || /^(jetzt\s+bewerben|bewerben|apply\s+now|online\s+bewerben)$/.test(txt);
+    });
+    if (applyTrigger) {
+      hint = "apply_trigger";
+    } else {
+      const cookieBanner = queryAllDeep('#onetrust-banner-sdk, #CybotCookiebotDialog, #usercentrics-root, [id*="cookie" i], [class*="cookie-banner" i], [class*="cookie-consent" i], [aria-label*="cookie" i]').find(isVisibleNode);
+      if (cookieBanner) {
+        hint = "cookie";
+      }
+    }
+  }
+
+  return hint ? { filled, filesAttached, hint } : { filled, filesAttached };
 }
 
 async function attachPdfsToTab(tabId, kit) {
@@ -1571,14 +1792,24 @@ if (
       });
       let totalFields = 0;
       let totalFiles = 0;
+      let pageHint = null;
       for (const r of results) {
         if (r.result) {
           totalFields += r.result.filled || 0;
           totalFiles += r.result.filesAttached || 0;
+          if (!pageHint && r.result.hint) pageHint = r.result.hint;
         }
       }
-      statusEl.style.color = "#34d399";
-      statusEl.textContent = `✓ ${totalFields} Felder & ${totalFiles} PDFs eingefügt!`;
+      if (totalFields === 0 && totalFiles === 0 && pageHint === "apply_trigger") {
+        statusEl.style.color = "#fbbf24";
+        statusEl.textContent = "0 Felder ausgefüllt — bitte zuerst auf „Jetzt bewerben“ klicken, um das Formular zu öffnen.";
+      } else if (totalFields === 0 && totalFiles === 0 && pageHint === "cookie") {
+        statusEl.style.color = "#fbbf24";
+        statusEl.textContent = "0 Felder ausgefüllt — Cookie-Banner blockiert evtl. das Formular. Bitte erst akzeptieren.";
+      } else {
+        statusEl.style.color = "#34d399";
+        statusEl.textContent = `✓ ${totalFields} Felder & ${totalFiles} PDFs eingefügt!`;
+      }
     } catch (err) {
       statusEl.style.color = "#f87171";
       statusEl.textContent = `Fehler: ${err.message}`;

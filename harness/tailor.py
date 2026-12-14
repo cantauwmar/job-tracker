@@ -202,24 +202,26 @@ class TailoredApplication(BaseModel):
     research_summary: str     # Kurze Info für das Dashboard, was recherchiert wurde
 
 
+_LATEX_ESCAPE_MAP = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+}
+_LATEX_ESCAPE_RE = re.compile(r"[\\&%$#_{}~^]")
+
+
 def escape_latex(text: str) -> str:
     """Escaped Sonderzeichen für LaTeX und wandelt **fett** sauber in \\textbf{fett} um."""
     if not text:
         return ""
-    replacements = [
-        ("\\", r"\textbackslash{}"),
-        ("&", r"\&"),
-        ("%", r"\%"),
-        ("$", r"\$"),
-        ("#", r"\#"),
-        ("_", r"\_"),
-        ("{", r"\{"),
-        ("}", r"\}"),
-        ("~", r"\textasciitilde{}"),
-        ("^", r"\textasciicircum{}"),
-    ]
-    for old, new in replacements:
-        text = text.replace(old, new)
+    text = _LATEX_ESCAPE_RE.sub(lambda m: _LATEX_ESCAPE_MAP[m.group(0)], text)
     # Markdown **bold** -> LaTeX \textbf{bold}
     text = re.sub(r"\*\*(.+?)\*\*", r"\\textbf{\1}", text)
     return text.strip()
@@ -335,28 +337,60 @@ def generate_tailored_content(
     ]
     project_keys_str = ", ".join(f'"{p.get("key", "")}"' for p in chosen if p.get("key"))
 
+    from harness.cv_builder import _normalize_education_list, _normalize_experience_list, get_preset
+
     profile = load_profile() or PROFILE
-    projects_summary = ", ".join((p.get("name") or p.get("title") or p.get("key", "")) for p in chosen[:3]) or "Portfolio-Projekte"
-    degree_info = profile.get("degree", "Studium")
-    uni_info = profile.get("university", "Universität")
-    avail_info = profile.get("availability", "")
-    internship_info = profile.get("internship", "Praktische IT-Erfahrung")
-    languages_info = profile.get("languages", "Deutsch, Englisch")
+    preset = get_preset(profile.get("cv_preset"))
+    preset_label = preset.get("label", "Allgemein")
+    projects_heading = preset["headings"]["projects"]
+    focus_label = preset["skill_labels"]["focus"]
+
+    projects_summary = ", ".join((p.get("name") or p.get("title") or p.get("key", "")) for p in chosen[:3]) or "relevante Fachkenntnisse & Arbeitsproben"
+    enabled_projects_block = "\n  ".join("- " + p for p in enabled_projects) if enabled_projects else "- Keine separaten Projekte hinterlegt"
+
+    edu_items = _normalize_education_list(profile)
+    degree_info = (profile.get("degree") or (edu_items[0].get("title", "") if edu_items else "") or "").strip()
+    uni_info = (profile.get("university") or (edu_items[0].get("institution", "") if edu_items else "") or "").strip()
+    avail_info = (profile.get("availability") or "").strip()
+    city_info = (profile.get("city") or "").strip()
+    languages_info = (profile.get("languages") or "Deutsch, Englisch").strip()
+
+    exp_items = _normalize_experience_list(profile)
+    exp_parts: List[str] = []
+    for item in exp_items[:3]:
+        role = item.get("role", "")
+        org = item.get("organization", "")
+        if role and org:
+            exp_parts.append(f"{role} ({org})")
+        elif role or org:
+            exp_parts.append(role or org)
+    experience_info = ", ".join(exp_parts) if exp_parts else ((profile.get("internship") or "").strip() or "relevante Praxiserfahrung")
+
+    qual_parts = [x for x in (degree_info, uni_info) if x]
+    qual_summary = " / ".join(qual_parts) if qual_parts else experience_info
+    if avail_info:
+        qual_summary = f"{qual_summary}, {avail_info}" if qual_summary else avail_info
+
+    location_display = app_data.get("location") or city_info or "Nicht angegeben"
+    city_fallback = city_info or app_data.get("location") or "Standort des Unternehmens"
+    bio_text = (profile.get("prompt_bio") or profile.get("study_focus") or profile.get("summary") or "").strip()
 
     prompt = f"""
-Du bist ein erstklassiger deutscher Tech-Karriereberater und Bewerbungs-Texter.
+Du bist ein erstklassiger deutscher Karriereberater (Branche: {preset_label}) und Bewerbungs-Texter.
 Erstelle ein maßgeschneidertes, authentisches, überzeugendes deutsches Anschreiben und CV-Akzente für:
 
 KANDIDAT:
 - Name: {profile.get('name', 'Kandidat')}
-- Profil & Hintergrund: {profile.get('prompt_bio', profile.get('study_focus', ''))}
-- GitHub-Showcases (nur diese existieren wirklich, erfinde KEINE anderen Projekte oder Berufserfahrungen!):
-  {chr(10).join('- ' + p for p in enabled_projects)}
+- Profil & Hintergrund: {bio_text}
+- Qualifikation / Schwerpunkt: {qual_summary}
+- Bisherige Erfahrung: {experience_info}
+- {projects_heading} (nur diese existieren wirklich, erfinde KEINE anderen Projekte oder Berufserfahrungen!):
+  {enabled_projects_block}
 
 ZIELSTELLE:
 - Unternehmen: {app_data['company']}
 - Position: {app_data['position']}
-- Standort: {app_data.get('location') or profile.get('city', 'Berlin')}
+- Standort: {location_display}
 - Kontakt im Tracker: {app_data.get('contact') or 'Nicht bekannt'}
 - Notizen im Tracker: {app_data.get('notes') or 'Keine'}
 
@@ -368,16 +402,16 @@ FIRMEN-WEB-RECHERCHE:
 
 REGELN FÜR DEN OUTPUT (JSON):
 1. Schreibe KEINE LaTeX-Befehle (wie \\textbf oder \\&). Nutze reinen deutschen Fließtext. Du darfst bis zu 3 wichtige Begriffe pro Absatz mit **fett** markieren.
-2. Vermeide hohle KI-Floskeln ("mit großem Interesse habe ich gelesen", "als hochmotivierter Student brenne ich darauf", "dynamisches Team"). Schreibe direkt, präzise, technisch fundiert und auf Augenhöhe.
-3. Deutsche Rechtschreibung nach der Anrede: Beginne paragraph_1_hook kleingeschrieben (z. B. "als Informatik-Student..."), sofern das erste Wort kein Substantiv ist!
-4. Nenne die Projekte im Fließtext mit ihren klaren, professionellen Namen (z. B. {projects_summary}) statt mit technischen Code-Slugs wie "job_tracker" oder "ml_auditor".
-5. paragraph_1_hook (3-4 Sätze): Steige direkt mit deinem Studium ({degree_info} an der {uni_info}, {avail_info}) ein und schlage eine konkrete, glaubwürdige Brücke zum Produkt/Technik-Fokus des Unternehmens (nutze Erkenntnisse aus der Firmen-Web-Recherche, falls vorhanden!).
-6. paragraph_2_tech (4-5 Sätze): Verbinde die konkreten Anforderungen der Stelle mit deinen passenden echten Projekten ({projects_summary}).
-7. paragraph_3_experience (3-4 Sätze): Betone relevante praktische Erfahrungen ({internship_info}) sowie deine Sprachkenntnisse ({languages_info}).
-8. paragraph_4_closing (2 Sätze): Souveräner Abschluss (ab sofort verfügbar, Freude auf ein persönliches Gespräch).
-9. recipient_city_line: Falls eine echte Straße/PLZ im Inserat steht, nutze sie; sonst einfach "{profile.get('city', 'Berlin')}" (niemals "Musterstraße" erfinden!).
+2. Vermeide hohle KI-Floskeln ("mit großem Interesse habe ich gelesen", "als hochmotivierte Person brenne ich darauf", "dynamisches Team"). Schreibe direkt, präzise, fachlich fundiert und auf Augenhöhe.
+3. Deutsche Rechtschreibung nach der Anrede: Beginne paragraph_1_hook kleingeschrieben (z. B. "mit meiner Erfahrung in..." oder "vielen Dank für..."), sofern das erste Wort kein Substantiv ist!
+4. Nenne eventuelle Projekte im Fließtext mit ihren klaren, professionellen Namen (z. B. {projects_summary}) statt mit technischen Code-Slugs wie "job_tracker" oder "ml_auditor".
+5. paragraph_1_hook (3-4 Sätze): Steige direkt mit deinem passenden Hintergrund ({qual_summary}) ein und schlage eine konkrete, glaubwürdige Brücke zum Aufgabenbereich und Fokus des Unternehmens (nutze Erkenntnisse aus der Firmen-Web-Recherche, falls vorhanden!).
+6. paragraph_2_tech (4-5 Sätze): Verbinde die konkreten Anforderungen der Stelle mit deinen passenden Fachkenntnissen, Arbeitsproben bzw. Projekten ({projects_summary}).
+7. paragraph_3_experience (3-4 Sätze): Betone relevante praktische Erfahrungen ({experience_info}) sowie deine Sprachkenntnisse ({languages_info}).
+8. paragraph_4_closing (2 Sätze): Souveräner Abschluss ({avail_info or 'Verfügbarkeit / Einstiegstermin'}, Freude auf ein persönliches Gespräch).
+9. recipient_city_line: Falls eine echte Straße/PLZ im Inserat steht, nutze sie; sonst einfach "{city_fallback}" (niemals "Musterstraße" erfinden!).
 10. project_order: Sortiere die ausgewählten Projekt-Keys [{project_keys_str}] so, dass das für DIESE Stelle relevanteste Projekt an Position 1 steht.
-11. cv_focus_line: Passe die Liste für "Konzepte & Methoden" im CV (max. 75 Zeichen) leicht an die Zielstelle an (z. B. Fokus auf REST-APIs/Backend oder Data/ML oder Linux/Systeme), bleibe aber 100% bei deinen wahren Kenntnissen.
+11. cv_focus_line: Passe die Liste für "{focus_label}" im CV (max. 75 Zeichen) leicht an die Zielstelle an, bleibe aber 100% bei deinen wahren Kenntnissen.
 12. research_summary: 1 kurzer deutscher Satz, welche Schwerpunkte/Web-Erkenntnisse ins Tailoring eingeflossen sind.
 """
 
@@ -403,7 +437,10 @@ REGELN FÜR DEN OUTPUT (JSON):
 
 
 def render_cover_letter_tex(data: TailoredApplication) -> str:
+    from harness.cv_builder import get_preset
+
     profile = load_profile() or PROFILE
+    preset = get_preset(profile.get("cv_preset"))
     company_tex = escape_latex(data.recipient_company)
     contact_tex = escape_latex(data.recipient_contact)
     city_tex = escape_latex(data.recipient_city_line)
@@ -415,15 +452,19 @@ def render_cover_letter_tex(data: TailoredApplication) -> str:
     p3 = escape_latex(data.paragraph_3_experience)
     p4 = escape_latex(data.paragraph_4_closing)
 
-    name_tex = escape_latex(profile.get("name", ""))
+    name_tex = escape_latex(profile.get("name") or f"{profile.get('first_name', '')} {profile.get('last_name', '')}".strip())
     street_tex = escape_latex(profile.get("street", ""))
-    zip_city_tex = escape_latex(profile.get("zip_city", ""))
+    zip_city_tex = escape_latex(profile.get("zip_city") or f"{profile.get('zip', '')} {profile.get('city', '')}".strip())
     phone_tex = escape_latex(profile.get("phone", ""))
     email_raw = profile.get("email") or profile.get("apply_email", "")
     email_tex = escape_latex(email_raw)
-    github_raw = profile.get("github_url", "")
-    github_disp_tex = escape_latex(profile.get("github_display", github_raw))
-    sender_city_tex = escape_latex(profile.get("city", "Berlin"))
+    github_raw = (profile.get("github_url") or "").strip()
+    github_disp_tex = escape_latex(profile.get("github_display") or github_raw)
+    github_line = ""
+    if github_raw and preset.get("show_github"):
+        github_line = rf"\\" + "\n" + rf"GitHub: \href{{{github_raw}}}{{{github_disp_tex}}}"
+    sender_city_tex = escape_latex((profile.get("city") or "").strip())
+    date_line_tex = rf"{sender_city_tex}, den \today" if sender_city_tex else r"\today"
 
     return rf"""\documentclass[11pt,a4paper]{{article}}
 
@@ -454,8 +495,7 @@ def render_cover_letter_tex(data: TailoredApplication) -> str:
 % --- ABSENDER HEADER ---
 {{\bfseries\large\color{{primary}} {name_tex}}}\\[2pt]
 {street_tex} $\cdot$ {zip_city_tex}\\
-Tel.: {phone_tex} $\cdot$ E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}\\
-GitHub: \href{{{github_raw}}}{{{github_disp_tex}}}
+Tel.: {phone_tex} $\cdot$ E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}{github_line}
 
 \vspace{{10pt}}
 {{\color{{grayline}}\rule{{\textwidth}}{{0.6pt}}}}
@@ -470,7 +510,7 @@ GitHub: \href{{{github_raw}}}{{{github_disp_tex}}}
 \hfill
 \begin{{minipage}}[t]{{0.4\textwidth}}
     \raggedleft
-    {sender_city_tex}, den \today
+    {date_line_tex}
 \end{{minipage}}
 
 \vspace{{18pt}}

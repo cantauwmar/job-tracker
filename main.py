@@ -9,6 +9,7 @@ import schemas
 import os
 import sys
 import subprocess
+import threading
 
 
 class _SafeStream:
@@ -617,35 +618,81 @@ def _load_cover_for_app(app_id: int, company: Optional[str] = None) -> str:
         return load_cover_letter_text(app_id)
 
 
+def _parse_de_number(raw: str) -> float:
+    import re
+    cleaned = re.sub(r"\.(?=\d{3}(?:\D|$))", "", raw.strip())
+    cleaned = cleaned.replace(",", ".")
+    return float(cleaned)
+
+
 def _build_apply_kit_payload(db_app: db.Application) -> dict:
     import re
     profile = load_profile()
     cv_pdf, cover_pdf = _find_pdfs_for_app(db_app.id, db_app.company)
     cover_text = _load_cover_for_app(db_app.id, db_app.company)
 
-    # Gehaltsvorstellung ableiten: konkreter Stundenlohn oder oberes Ende der Schätzung, Fallback 18 €/h
+    # Wochenstunden für Umrechnung zwischen Stundenlohn und Jahresgehalt
+    try:
+        weekly_hours = float(profile.get("weekly_hours_num") or 16)
+        if weekly_hours <= 0:
+            weekly_hours = 16.0
+    except (ValueError, TypeError):
+        weekly_hours = 16.0
+
+    # Gehaltsvorstellung ableiten: konkreter Stundenlohn oder Schätzung aus notes, Fallback 18 €/h
     wage_num = 18.0
+    annual_num: Optional[int] = None
     if db_app.hourly_wage:
         wage_num = float(db_app.hourly_wage)
     elif db_app.notes:
-        m = re.search(r"(\d+(?:[.,]\d+)?)\s*[–-]\s*(\d+(?:[.,]\d+)?)\s*€", db_app.notes)
+        unit_pat = r"(?:/\s*(?:h|std|stunde|monat|jahr)|p\.?\s*a\.?|p\.?\s*m\.?|pro\s+(?:stunde|monat|jahr)|im\s+(?:monat|jahr)|monatlich|jährlich)"
+        range_rx = re.compile(rf"(\d+(?:[.,]\d+)*)\s*[–-]\s*(\d+(?:[.,]\d+)*)(?:\s*,\s*-)?\s*(?:€|Euro|EUR)(?:\s*({unit_pat}))?", re.IGNORECASE)
+        single_rx = re.compile(rf"(\d+(?:[.,]\d+)*)(?:\s*,\s*-)?\s*(?:€|Euro|EUR)(?:\s*({unit_pat}))?", re.IGNORECASE)
+
+        val: Optional[float] = None
+        unit_ctx = ""
+        m = range_rx.search(db_app.notes)
         if m:
-            low = float(m.group(1).replace(",", "."))
-            high = float(m.group(2).replace(",", "."))
-            wage_num = max(low, min(high, round(high - 0.5, 1) if high - low >= 2 else high))
+            low = _parse_de_number(m.group(1))
+            high = _parse_de_number(m.group(2))
+            if high > 150:
+                val = round((low + high) / 2.0, 2)
+            else:
+                val = max(low, min(high, round(high - 0.5, 1) if high - low >= 2 else high))
+            unit_ctx = ((m.group(3) or "") + " " + db_app.notes[m.end():m.end() + 24]).lower()
         else:
-            m2 = re.search(r"(\d+(?:[.,]\d+)?)\s*€", db_app.notes)
+            m2 = single_rx.search(db_app.notes)
             if m2:
-                wage_num = float(m2.group(1).replace(",", "."))
-    wage_int_str = str(int(wage_num)) if wage_num.is_integer() else f"{wage_num:.2f}"
+                val = _parse_de_number(m2.group(1))
+                unit_ctx = ((m2.group(2) or "") + " " + db_app.notes[m2.end():m2.end() + 24]).lower()
+
+        if val is not None:
+            is_hourly = bool(re.search(r"(/\s*(?:h|std|stunde)\b|pro\s+stunde|je\s+stunde|stündlich)", unit_ctx))
+            is_monthly = bool(re.search(r"(/\s*monat\b|pro\s+monat|im\s+monat|monatlich|monatsgehalt|\bp\.?\s*m\.?\b)", unit_ctx))
+            is_annual = bool(re.search(r"(p\.?\s*a\.?|/\s*jahr\b|pro\s+jahr|im\s+jahr|jährlich|jahresgehalt)", unit_ctx))
+
+            if is_hourly:
+                wage_num = val
+            elif is_monthly:
+                annual_num = int(round(val * 12))
+                wage_num = round(annual_num / (weekly_hours * 52), 2)
+            elif is_annual:
+                annual_num = int(round(val))
+                wage_num = round(annual_num / (weekly_hours * 52), 2)
+            elif val > 150:
+                if val < 12000:
+                    annual_num = int(round(val * 12))
+                else:
+                    annual_num = int(round(val))
+                wage_num = round(annual_num / (weekly_hours * 52), 2)
+            else:
+                wage_num = val
+
+    wage_int_str = str(int(wage_num)) if float(wage_num).is_integer() else f"{wage_num:.2f}"
     expected_wage_text = f"{wage_int_str} €/h"
 
-    # Jahresgehalt für Werkstudenten berechnen (Standard 16h/Woche x 52 Wochen)
-    try:
-        weekly_hours = float(profile.get("weekly_hours_num") or 16)
-    except (ValueError, TypeError):
-        weekly_hours = 16.0
-    annual_num = int(round(wage_num * weekly_hours * 52))
+    if annual_num is None:
+        annual_num = int(round(wage_num * weekly_hours * 52))
     expected_annual_wage_num = str(annual_num)
     expected_annual_wage_text = f"{annual_num:,} €".replace(",", ".")
 
@@ -758,9 +805,42 @@ def open_folder_endpoint(app_id: int):
     return {"status": "ok", "opened": opened, "folder": target, "files": files}
 
 
+_LAST_CHECKED_SCOUT_PID: Optional[int] = None
+_LINK_CHECK_LOCK = threading.Lock()
+_LINK_CHECK_RUNNING = False
+
+
+def _run_background_link_check():
+    global _LINK_CHECK_RUNNING
+    try:
+        cleanup_dead_drafts(dry_run=False)
+    except Exception:
+        pass
+    finally:
+        with _LINK_CHECK_LOCK:
+            _LINK_CHECK_RUNNING = False
+
+
+def _trigger_auto_dead_link_check() -> bool:
+    global _LINK_CHECK_RUNNING
+    with _LINK_CHECK_LOCK:
+        if _LINK_CHECK_RUNNING:
+            return False
+        _LINK_CHECK_RUNNING = True
+    t = threading.Thread(target=_run_background_link_check, daemon=True)
+    t.start()
+    return True
+
+
 @app.post("/api/applications/check-links")
-def check_dead_links_endpoint():
-    return cleanup_dead_drafts(dry_run=False)
+def check_dead_links_endpoint(dry_run: bool = False):
+    try:
+        return cleanup_dead_drafts(dry_run=dry_run)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Link-Check fehlgeschlagen: {str(e)}",
+        )
 
 
 @app.post("/api/mail-sync")
@@ -822,7 +902,18 @@ def stop_scout_endpoint():
 
 @app.get("/api/scout/status")
 def get_scout_status_endpoint():
+    global _LAST_CHECKED_SCOUT_PID
     running = SCOUT_PROCESS is not None and SCOUT_PROCESS.poll() is None
+    if SCOUT_PROCESS is not None and not running:
+        pid = getattr(SCOUT_PROCESS, "pid", None)
+        if pid is not None:
+            should_trigger = False
+            with _LINK_CHECK_LOCK:
+                if pid != _LAST_CHECKED_SCOUT_PID:
+                    _LAST_CHECKED_SCOUT_PID = pid
+                    should_trigger = True
+            if should_trigger:
+                _trigger_auto_dead_link_check()
     log_tail = ""
     if os.path.exists(SCOUT_LOG_PATH):
         try:
@@ -1031,11 +1122,13 @@ def get_settings_api():
 @app.post("/api/settings/profile")
 def save_profile_settings(payload: dict = Body(...)):
     import json
+    from harness.cv_builder import sanitize_profile
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Ungültiges Profil-Format.")
+    cleaned = sanitize_profile(payload)
     profile_path = get_profile_path()
     with open(profile_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+        json.dump(cleaned, f, indent=2, ensure_ascii=False)
     return {"status": "ok"}
 
 
@@ -1067,13 +1160,21 @@ async def import_cv_document(file: UploadFile = File(...)):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Import fehlgeschlagen: {e}")
+        err_str = str(e)
+        low = err_str.lower()
+        if any(tok in low for tok in ("503", "unavailable", "overloaded", "rate limit", "rate_limit", "429", "resource exhausted", "quota")):
+            raise HTTPException(
+                status_code=503,
+                detail="KI-Dienst aktuell überlastet oder Rate-Limit erreicht (503/429). Bitte in wenigen Sekunden erneut versuchen.",
+            )
+        raise HTTPException(status_code=500, detail=f"Import fehlgeschlagen: {err_str}")
     return {"status": "ok", "imported": imported}
 
 
 @app.post("/api/cv/preview")
 def generate_cv_preview(payload: dict = Body(default=None)):
     import shutil as _shutil
+    from harness.cv_builder import sanitize_profile
     from harness.paths import resolve_safe_user_file
     from harness.tailor import compile_latex, render_cv_tex
 
@@ -1083,33 +1184,40 @@ def generate_cv_preview(payload: dict = Body(default=None)):
         req_mode = str(payload.get("mode", "auto")).lower()
         if isinstance(payload.get("profile"), dict):
             profile = {**profile, **payload["profile"]}
+    profile = sanitize_profile(profile)
 
     _CV_PREVIEW_CACHE["profile"] = profile
     photo_abs = resolve_safe_user_file(profile.get("photo_path"), os.getenv("BEWERBUNG_DIR", ""), get_uploads_dir())
     _CV_PREVIEW_CACHE["photo_abs"] = photo_abs
 
-    if req_mode != "html" and _shutil.which("pdflatex"):
-        preview_dir = os.path.join(get_data_dir(), "preview_cv")
-        os.makedirs(preview_dir, exist_ok=True)
-        photo_for_tex = None
-        if photo_abs and os.path.isfile(photo_abs):
-            photo_dest = os.path.join(preview_dir, os.path.basename(photo_abs))
-            if os.path.abspath(photo_abs) != os.path.abspath(photo_dest):
-                _shutil.copy2(photo_abs, photo_dest)
-            photo_for_tex = os.path.basename(photo_abs)
-        try:
-            tex = render_cv_tex(data=None, photo_filename=photo_for_tex, profile_override=profile)
-            tex_path = os.path.join(preview_dir, "Master_CV_Vorschau.tex")
-            with open(tex_path, "w", encoding="utf-8") as f:
-                f.write(tex)
-            pdf_path = compile_latex(tex_path, preview_dir)
-            _CV_PREVIEW_CACHE["pdf_path"] = pdf_path
-            return {"mode": "pdf", "url": "/api/cv/preview-file"}
-        except Exception:
-            # Fallback auf saubere HTML-A4-Vorschau, falls LaTeX-Kompilierung fehlschlägt
-            pass
+    fallback_reason: Optional[str] = None
+    if req_mode != "html":
+        if not _shutil.which("pdflatex"):
+            fallback_reason = "pdflatex nicht installiert — HTML-Vorschau wird verwendet."
+        else:
+            preview_dir = os.path.join(get_data_dir(), "preview_cv")
+            os.makedirs(preview_dir, exist_ok=True)
+            photo_for_tex = None
+            if photo_abs and os.path.isfile(photo_abs):
+                photo_dest = os.path.join(preview_dir, os.path.basename(photo_abs))
+                if os.path.abspath(photo_abs) != os.path.abspath(photo_dest):
+                    _shutil.copy2(photo_abs, photo_dest)
+                photo_for_tex = os.path.basename(photo_abs)
+            try:
+                tex = render_cv_tex(data=None, photo_filename=photo_for_tex, profile_override=profile)
+                tex_path = os.path.join(preview_dir, "Master_CV_Vorschau.tex")
+                with open(tex_path, "w", encoding="utf-8") as f:
+                    f.write(tex)
+                pdf_path = compile_latex(tex_path, preview_dir)
+                _CV_PREVIEW_CACHE["pdf_path"] = pdf_path
+                return {"mode": "pdf", "url": "/api/cv/preview-file"}
+            except Exception as e:
+                fallback_reason = f"pdflatex fehlgeschlagen: {str(e).strip()[:180]}"
 
-    return {"mode": "html", "url": "/cv/preview"}
+    resp = {"mode": "html", "url": "/cv/preview"}
+    if fallback_reason:
+        resp["fallback_reason"] = fallback_reason
+    return resp
 
 
 @app.get("/api/cv/preview-file")
@@ -1255,16 +1363,54 @@ def auto_configure_scout_portals(payload: dict = Body(default=None)):
     cur_settings = current.get("settings") or {}
     req_roles = (payload or {}).get("target_roles") if isinstance(payload, dict) else None
     req_loc = (payload or {}).get("location") if isinstance(payload, dict) else None
+    req_wage = (payload or {}).get("min_hourly_wage") if isinstance(payload, dict) else None
+    req_forbidden = (payload or {}).get("forbidden_fields") if isinstance(payload, dict) else None
     target_roles = str(req_roles if req_roles is not None else cur_settings.get("target_roles", "")).strip()
     location = str(req_loc if req_loc is not None else cur_settings.get("location", "Deutschlandweit")).strip()
 
     platforms = discover_portals_with_gemini(target_roles=target_roles, location=location)
     cur_settings["target_roles"] = target_roles
     cur_settings["location"] = location
+    if req_wage is not None:
+        try:
+            cur_settings["min_hourly_wage"] = float(req_wage)
+        except (ValueError, TypeError):
+            pass
+    if req_forbidden is not None:
+        cur_settings["forbidden_fields"] = str(req_forbidden).strip()
     updated = {"settings": cur_settings, "platforms": platforms}
     with open(sources_path, "w", encoding="utf-8") as f:
         json.dump(updated, f, indent=2, ensure_ascii=False)
     return {"status": "ok", "platforms": platforms, "count": len(platforms)}
+
+
+@app.post("/api/settings/scout/generate-keywords")
+def generate_scout_keywords(payload: dict = Body(default=None)):
+    import json
+    from harness.portal_discovery import generate_search_keywords_and_banwords
+
+    profile = load_profile() or {}
+    sources_path = get_sources_path()
+    current_settings = {}
+    if os.path.isfile(sources_path):
+        try:
+            with open(sources_path, "r", encoding="utf-8") as f:
+                current_settings = (json.load(f) or {}).get("settings") or {}
+        except Exception:
+            current_settings = {}
+
+    if isinstance(payload, dict):
+        merged_settings = {**current_settings, **{k: v for k, v in payload.items() if v is not None}}
+    else:
+        merged_settings = current_settings
+
+    result = generate_search_keywords_and_banwords(profile, current_settings=merged_settings)
+    return {
+        "status": "ok",
+        "target_roles": result.get("target_roles", ""),
+        "forbidden_fields": result.get("forbidden_fields", ""),
+        "source": result.get("source", "fallback"),
+    }
 
 
 @app.post("/api/settings/env")
@@ -1274,7 +1420,7 @@ def save_env_settings(payload: dict = Body(...)):
         "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_PRO_MODEL", "LLM_BASE_URL",
         "GEMINI_API_KEY", "GEMINI_PRO_API_KEY", "BEWERBUNG_DIR",
         "TAILOR_OUTPUT_DIR", "MAIL_BRIDGE_PATH",
-        "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD",
+        "IMAP_HOST", "IMAP_PORT", "IMAP_USER", "IMAP_PASSWORD", "IMAP_FOLDER",
     }
     env_path = get_env_path()
     existing = ""

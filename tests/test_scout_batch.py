@@ -92,6 +92,88 @@ class TestScoutBatchEvaluation(unittest.TestCase):
             self.assertNotIn("Erika Mustermann", prompt)
             self.assertNotIn("erika.mustermann@example.com", prompt)
 
+    def test_build_eval_criteria_rejects_offtopic_engineering_and_fixes_numbering(self):
+        student_profile = {
+            "first_name": "Erika",
+            "degree": "B.Sc. Informatik",
+            "university": "TU Berlin",
+            "semester": "5. Fachsemester",
+        }
+        student_settings = {
+            "target_roles": "Werkstudent Softwareentwicklung, Bachelor",
+            "location": "Berlin",
+            "min_hourly_wage": 16.5,
+        }
+        criteria = scout._build_eval_criteria(student_settings, student_profile)
+        self.assertEqual(criteria.count("\n    3. "), 1)
+        self.assertIn("\n    4. Vollzeit- oder Senior-Positionen:", criteria)
+        self.assertIn("\n    5. Schlechter Stundenlohn:", criteria)
+        for keyword in (
+            "Verfahrenstechnik",
+            "Elektrotechnik",
+            "Maschinenbau",
+            "Softwarekenntnisse",
+            "CAD",
+            "MS Office",
+            "Bachelor",
+        ):
+            self.assertIn(keyword, criteria)
+
+        fulltime_criteria = scout._build_eval_criteria(
+            {"target_roles": "Vollzeit Backend Developer", "location": "Berlin"},
+            {"first_name": "Erika", "degree": "B.Sc. Informatik"},
+        )
+        self.assertNotIn("Vollzeit- oder Senior-Positionen:", fulltime_criteria)
+        self.assertIn("\n    4. Schlechter Stundenlohn:", fulltime_criteria)
+
+    def test_main_runs_dead_link_check_and_handles_errors_and_skip_env(self):
+        import os
+
+        base_patches = [
+            patch.object(scout, "load_config", return_value={"settings": {}, "platforms": []}),
+            patch.object(scout, "load_seen_cache", return_value={"urls": [], "signatures": []}),
+            patch.object(scout, "save_seen_cache"),
+            patch.object(scout, "run_multi_worker_scout", return_value=[]),
+            patch.object(scout, "load_profile", return_value={}),
+            patch.object(scout, "notify"),
+        ]
+
+        # 1. Default: cleanup_dead_drafts(dry_run=False) is called automatically
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CAAT_SKIP_DEAD_LINK_CHECK", None)
+            with patch.object(
+                scout,
+                "cleanup_dead_drafts",
+                return_value={"status": "ok", "checked": 3, "removed_count": 1, "removed": []},
+            ) as mock_cleanup, patch.object(scout.requests, "get", side_effect=OSError("offline")):
+                with base_patches[0], base_patches[1], base_patches[2], base_patches[3], base_patches[4], base_patches[5] as mock_notify:
+                    scout.main()
+                    mock_cleanup.assert_called_once_with(dry_run=False)
+                    mock_notify.assert_called_once()
+
+        # 2. Failure in cleanup_dead_drafts must not crash scout.main()
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CAAT_SKIP_DEAD_LINK_CHECK", None)
+            with patch.object(
+                scout,
+                "cleanup_dead_drafts",
+                side_effect=RuntimeError("network timeout"),
+            ) as mock_cleanup, patch.object(scout.requests, "get", side_effect=OSError("offline")):
+                with base_patches[0], base_patches[1], base_patches[2], base_patches[3], base_patches[4], base_patches[5] as mock_notify:
+                    scout.main()
+                    mock_cleanup.assert_called_once_with(dry_run=False)
+                    mock_notify.assert_called_once()
+
+        # 3. Opt-out via CAAT_SKIP_DEAD_LINK_CHECK=1
+        with patch.dict(os.environ, {"CAAT_SKIP_DEAD_LINK_CHECK": "1"}, clear=False):
+            with patch.object(scout, "cleanup_dead_drafts") as mock_cleanup, patch.object(
+                scout.requests, "get", side_effect=OSError("offline")
+            ):
+                with base_patches[0], base_patches[1], base_patches[2], base_patches[3], base_patches[4], base_patches[5] as mock_notify:
+                    scout.main()
+                    mock_cleanup.assert_not_called()
+                    mock_notify.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

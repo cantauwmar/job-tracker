@@ -28,11 +28,13 @@ except ImportError:
     from llm import generate_json, get_provider
 
 try:
+    from harness.check_links import cleanup_dead_drafts
     from harness.matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from harness.paths import get_env_path, get_profile_path, get_sources_path, get_state_file
     from harness.privacy_guard import PiiVault
     from harness.skill_discovery import discover_missing_skills_from_jobs
 except ImportError:
+    from check_links import cleanup_dead_drafts
     from matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from paths import get_env_path, get_profile_path, get_sources_path, get_state_file
     from privacy_guard import PiiVault
@@ -223,10 +225,11 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
         else "Passendes Arbeitszeitmodell (Vollzeit, Teilzeit oder flexibel laut Ausschreibung)"
     )
     senior_rule = (
-        "\n    3. Vollzeit- oder Senior-Positionen:\n       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder reine 40h/Woche Vollzeitstellen -> KEIN Match."
+        "\n    4. Vollzeit- oder Senior-Positionen:\n       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder reine 40h/Woche Vollzeitstellen -> KEIN Match."
         if student_mode
         else ""
     )
+    wage_rule_num = 5 if student_mode else 4
     dual_rule = ""
     if semester_info and not allow_dual:
         dual_rule = f"\n    - Duales Studium / Ausbildung: Kandidat:in ist bereits immatrikuliert ({semester_info}) und sucht KEIN neues Studium/Ausbildung -> 'Duales Studium' oder 'Ausbildung' SOFORT ABLEHNEN (is_match = false)!"
@@ -244,11 +247,14 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
     AUSSCHLUSS-REGELN (is_match = false):
     1. Explizit ausgeschlossene Bereiche:
        - Wenn die Stelle klar zu den ausgeschlossenen Bereichen ({forbidden}) gehört -> KEIN Match!
-    2. Völlig fachfremde Stellen:
+    2. Völlig fachfremde Stellen & abweichende Studienrichtungen:
        - Stellen, die thematisch gar nichts mit den gesuchten Rollen ({target_roles}) zu tun haben -> KEIN Match.
+       - Stellen, die ausdrücklich ein anderes Studium oder eine fachfremde Ingenieur-/Fachrichtung verlangen (z.B. Verfahrenstechnik, Elektrotechnik, Maschinenbau, Anlagenbau, Bauingenieurwesen, BWL), die nicht zu {edu_line} oder {target_roles} passt -> KEIN Match!
+       - Allgemeine "Softwarekenntnisse", "Berechnungstools", "CAD" oder "MS Office" machen eine nicht-IT Ingenieur-/Technikstelle NICHT zu einem IT-/Software-Match.
+       - Reine Abschluss-Stichworte in den gesuchten Rollen (z.B. "Bachelor", "Master", "Studium") sind für sich allein KEIN thematischer Match, wenn die Fachrichtung nicht passt.
     3. Standort-Prüfung:
        - Wenn Standort "{location}" eine konkrete Stadt vorgibt, lehne reine Vor-Ort-Stellen in anderen Städten (ohne explizites Remote/Homeoffice) ab!{senior_rule}
-    4. Schlechter Stundenlohn:
+    {wage_rule_num}. Schlechter Stundenlohn:
        - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.{dual_rule}
 
     MATCH-BEDINGUNGEN (is_match = true):
@@ -996,6 +1002,19 @@ def main():
         added_skills = discover_missing_skills_from_jobs(new_job_snippets, list(SKILLS_CATALOG.keys()))
         if added_skills > 0:
             print(f"[SKILLS] {added_skills} neue Fach-Skills automatisch in den Skill-Katalog aufgenommen.")
+
+    if os.getenv("CAAT_SKIP_DEAD_LINK_CHECK", "").strip().lower() not in ("1", "true", "yes", "on"):
+        try:
+            print("[LINKS] Starte automatischen Dead-Link-Check für Entwurf-Inserate...")
+            link_res = cleanup_dead_drafts(dry_run=False)
+            checked_links = link_res.get("checked", 0)
+            removed_links = link_res.get("removed_count", 0)
+            print(
+                f"[LINKS] Dead-Link-Check abgeschlossen: {checked_links} Entwürfe geprüft, "
+                f"{removed_links} tote Inserate entfernt."
+            )
+        except Exception as e:
+            print(f"[WARN] Automatischer Dead-Link-Check fehlgeschlagen: {e}")
 
     print("=" * 60)
     print(

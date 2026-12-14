@@ -8,6 +8,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 try:
+    from harness.cv_builder import sanitize_profile
     from harness.llm import generate_json, has_llm_configured
     from harness.paths import (
         get_profile_path,
@@ -19,6 +20,7 @@ try:
     )
     from harness.privacy_guard import PiiVault, extract_text_from_pdf_local
 except ImportError:
+    from cv_builder import sanitize_profile
     from llm import generate_json, has_llm_configured
     from paths import (
         get_profile_path,
@@ -154,6 +156,7 @@ def discover_skills_from_profile_and_cv(
         else:
             sources_config = {}
 
+    profile = sanitize_profile(profile or {})
     target_roles = (sources_config.get("settings") or {}).get("target_roles", "")
     profile_summary = "\n".join(
         f"{k}: {profile.get(k)}"

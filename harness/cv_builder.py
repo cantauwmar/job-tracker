@@ -325,6 +325,71 @@ LEBENSLAUF-TEXT:
     return restored
 
 
+_EXAMPLE_TEMPLATE_FIELDS: Dict[str, str] = {
+    "address": "Musterstraße 1, 10115 Berlin",
+    "zip_city": "10115 Berlin",
+    "study_focus": "Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen",
+    "prior_education": "B.Sc. Informatik an der Universität Potsdam (10/2023–09/2024)",
+    "school": "Abitur (Note 2,0)",
+    "school_details": "Leistungskurs Informatik",
+    "internship": "Praktikant im IT-Bereich (Prozessmanagement, Systemdokumentation)",
+}
+
+
+def _is_example_template_profile(profile: Dict[str, Any]) -> bool:
+    if profile.get("custom_cv_pdf"):
+        return False
+    name = (profile.get("name") or "").strip()
+    first = (profile.get("first_name") or "").strip()
+    last = (profile.get("last_name") or "").strip()
+    email = (profile.get("email") or "").strip()
+    has_structured = bool(profile.get("experience") or profile.get("education"))
+    if has_structured and (profile.get("cv_preset") or "general") != "it_engineering":
+        return False
+    return (
+        name == "Max Mustermann"
+        and first in ("", "Max")
+        and last in ("", "Mustermann")
+        and email in ("", "max.mustermann@example.com")
+    )
+
+
+def sanitize_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
+    """Entfernt geleakte Max-Mustermann-Beispieldaten und leitet zip_city/address sauber ab."""
+    if not isinstance(profile, dict):
+        return {}
+    cleaned = dict(profile)
+    is_template = _is_example_template_profile(cleaned)
+    if not is_template:
+        for field, sample_val in _EXAMPLE_TEMPLATE_FIELDS.items():
+            if (cleaned.get(field) or "").strip() == sample_val:
+                cleaned[field] = ""
+
+    street = (cleaned.get("street") or "").strip()
+    zip_code = (cleaned.get("zip") or "").strip()
+    city = (cleaned.get("city") or "").strip()
+    derived_zip_city = f"{zip_code} {city}".strip()
+    derived_address = ", ".join(p for p in (street, derived_zip_city) if p)
+
+    cur_zip_city = (cleaned.get("zip_city") or "").strip()
+    if not cur_zip_city or (
+        not is_template
+        and cur_zip_city == _EXAMPLE_TEMPLATE_FIELDS["zip_city"]
+        and (zip_code, city) != ("10115", "Berlin")
+    ):
+        cleaned["zip_city"] = derived_zip_city
+
+    cur_address = (cleaned.get("address") or "").strip()
+    if not cur_address or (
+        not is_template
+        and cur_address == _EXAMPLE_TEMPLATE_FIELDS["address"]
+        and (street, zip_code, city) != ("Musterstraße 1", "10115", "Berlin")
+    ):
+        cleaned["address"] = derived_address
+
+    return cleaned
+
+
 def _encode_photo_data_uri(photo_path: Optional[str]) -> str:
     if not photo_path or not os.path.isfile(photo_path):
         return ""

@@ -594,7 +594,7 @@ class ExtensionDomTests(unittest.TestCase):
             page.goto(POPUP_HTML_PATH.as_uri())
             page.wait_for_function("() => document.getElementById('appSelect').value === '2'")
 
-            self.assertIn("Auto-erkannt", page.locator("#matchBadge").inner_text())
+            self.assertIn("Auto-erkannt", page.locator("#matchBadge").text_content())
             self.assertEqual(page.locator("#appSelect").input_value(), "2")
 
             # Click fillBtn -> must fetch /api/apply-kit/2 (never /active!)
@@ -605,7 +605,7 @@ class ExtensionDomTests(unittest.TestCase):
 
             # Switch dropdown manually to ID 1 -> badge becomes Manuell, fillBtn uses ID 1
             page.locator("#appSelect").select_option("1")
-            page.wait_for_function("() => document.getElementById('matchBadge').innerText.includes('Manuell')")
+            page.wait_for_function("() => document.getElementById('matchBadge').textContent.includes('Manuell')")
             page.locator("#fillBtn").click()
             page.wait_for_function("() => window.__execCalls.length === 2")
             exec_calls = page.evaluate("() => window.__execCalls")
@@ -667,7 +667,7 @@ class ExtensionDomTests(unittest.TestCase):
             page.goto(POPUP_HTML_PATH.as_uri())
             page.wait_for_function("() => document.getElementById('appSelect').value === '1'")
 
-            self.assertIn("Zuletzt aktiv", page.locator("#matchBadge").inner_text())
+            self.assertIn("Zuletzt aktiv", page.locator("#matchBadge").text_content())
 
             page.locator("#snippetsFold summary").click()
             page.locator("#cpEmail").click()
@@ -1074,6 +1074,362 @@ class ExtensionDomTests(unittest.TestCase):
             self.assertEqual(mailto["email"], "jobs@acme-ml.example")
         finally:
             page.close()
+
+    def test_issue_17_pdf_badge_missing_cv_and_verified_no_double_cv_upload(self):
+        profile = load_example_profile()
+        kit = build_mock_kit(profile)
+        pdfs = build_mock_pdfs()
+
+        page = self.browser.new_page()
+        try:
+            page.set_content(
+                """
+                <div id="pdfStatusBadge"></div>
+                <form>
+                  <div><label>Lebenslauf / CV</label><input id="slot-cv" type="file"></div>
+                  <div><label>Unterlagen / Documents</label><input id="slot-bundle" type="file" multiple></div>
+                  <div><label>Rejected Slot</label><input id="slot-reject" type="file"></div>
+                </form>
+                <script>
+                  document.getElementById("slot-reject").addEventListener("change", (e) => {
+                    e.target.value = "";
+                  });
+                </script>
+                """
+            )
+            page.add_script_tag(path=str(POPUP_JS_PATH))
+
+            # 1. updatePdfBadge checks kit.cv_url
+            kit_no_cv = dict(kit, cv_url="", has_tailored_pdfs=False, tailoring_in_progress=False)
+            page.evaluate("(k) => updatePdfBadge(k)", kit_no_cv)
+            self.assertEqual(page.locator("#pdfStatusBadge").text_content(), "Kein Lebenslauf hinterlegt")
+
+            kit_master_cv = dict(kit, cv_url="/output/cv.pdf", has_tailored_pdfs=False, tailoring_in_progress=False)
+            page.evaluate("(k) => updatePdfBadge(k)", kit_master_cv)
+            self.assertEqual(page.locator("#pdfStatusBadge").text_content(), "Standard Master-PDFs aktiv")
+
+            # 2. No double-attaching CV to bundle slot when dedicated CV slot exists;
+            #    rejected upload (cleared on change) is NOT counted.
+            res = page.evaluate(
+                "async ({kit, pdfs}) => await autofillInPage(kit, pdfs, false, true)",
+                {"kit": kit, "pdfs": pdfs},
+            )
+            cv_files = page.evaluate("() => Array.from(document.getElementById('slot-cv').files).map(f => f.name)")
+            bundle_files = page.evaluate("() => Array.from(document.getElementById('slot-bundle').files).map(f => f.name)")
+            reject_files = page.evaluate("() => Array.from(document.getElementById('slot-reject').files).map(f => f.name)")
+
+            self.assertEqual(cv_files, [kit["cv_filename"]])
+            self.assertEqual(bundle_files, [kit["cover_filename"], kit["transcript_filename"]])
+            self.assertEqual(reject_files, [])
+            self.assertEqual(res["filesAttached"], 3)
+        finally:
+            page.close()
+
+    def test_issue_18_and_4_field_semantics_dates_phone_street_split_and_mat_select(self):
+        profile = load_example_profile()
+        kit = build_mock_kit(profile)
+
+        html = """
+        <header>
+          <input id="hdr-search" type="search" placeholder="Suche">
+          <input id="hdr-email" type="email" placeholder="Login E-Mail">
+        </header>
+        <main>
+          <form id="lumas-stepstone-form">
+            <input id="job-alert-mail" type="email" name="job_alert_email" placeholder="Job-Alert E-Mail">
+            <div style="display:none"><input id="hidden-city" type="text" name="city"></div>
+
+            <div>
+              <label for="cc">Vorwahl / Country Code</label>
+              <select id="cc" name="country_code">
+                <option value="">--</option>
+                <option value="+43">Österreich (+43)</option>
+                <option value="+49">Deutschland (+49)</option>
+              </select>
+              <label for="ph">Telefonnummer</label>
+              <input id="ph" type="tel" name="phone">
+            </div>
+
+            <div>
+              <label for="d-iso">Startdatum</label>
+              <input id="d-iso" type="date" name="start_date">
+            </div>
+            <div>
+              <label for="d-txt">Frühestes Eintrittsdatum (TT.MM.JJJJ)</label>
+              <input id="d-txt" type="text" name="entry_date" placeholder="TT.MM.JJJJ">
+            </div>
+
+            <div>
+              <label for="st">Straße</label>
+              <input id="st" type="text" name="street">
+              <label for="hnr">Hausnummer</label>
+              <input id="hnr" type="text" name="house_number">
+            </div>
+            <div>
+              <label for="addr-city">Wohnort (Adresse)</label>
+              <input id="addr-city" type="text" name="address_city">
+            </div>
+
+            <mat-form-field>
+              <mat-label>Anrede</mat-label>
+              <mat-select id="mat-sal" aria-label="Anrede">
+                <span>Bitte wählen</span>
+              </mat-select>
+            </mat-form-field>
+          </form>
+        </main>
+        <footer>
+          <input id="ftr-nl" type="email" name="newsletter" placeholder="Newsletter">
+        </footer>
+        <div class="cdk-overlay-container" style="display:none">
+          <div class="mat-mdc-select-panel" role="listbox">
+            <mat-option role="option" data-value="frau">Frau</mat-option>
+            <mat-option role="option" data-value="herr">Herr</mat-option>
+          </div>
+        </div>
+        <script>
+          const matSal = document.getElementById("mat-sal");
+          const overlay = document.querySelector(".cdk-overlay-container");
+          matSal.addEventListener("click", () => {
+            overlay.style.display = "block";
+          });
+          for (const opt of document.querySelectorAll("mat-option")) {
+            opt.addEventListener("click", () => {
+              matSal.textContent = opt.textContent;
+              matSal.setAttribute("data-selected", opt.getAttribute("data-value"));
+              overlay.style.display = "none";
+            });
+          }
+        </script>
+        """
+        page = self.browser.new_page()
+        try:
+            page.set_content(html)
+            page.add_script_tag(path=str(POPUP_JS_PATH))
+            res = page.evaluate(
+                "async ({kit}) => await autofillInPage(kit, null, true, false)",
+                {"kit": kit},
+            )
+            # Only the 8 visible application fields should be counted
+            self.assertEqual(res["filled"], 8)
+
+            # Chrome / search / newsletter / job-alert / hidden skipped
+            self.assertEqual(page.locator("#hdr-search").input_value(), "")
+            self.assertEqual(page.locator("#hdr-email").input_value(), "")
+            self.assertEqual(page.locator("#job-alert-mail").input_value(), "")
+            self.assertEqual(page.locator("#hidden-city").input_value(), "")
+            self.assertEqual(page.locator("#ftr-nl").input_value(), "")
+
+            # Country code selected & +49 stripped from phone
+            self.assertEqual(page.locator("#cc").input_value(), "+49")
+            self.assertEqual(page.locator("#ph").input_value(), "170 1234567")
+
+            # Date formatting: YYYY-MM-DD for input[type="date"], TT.MM.JJJJ for text date
+            self.assertRegex(page.locator("#d-iso").input_value(), r"^\d{4}-\d{2}-\d{2}$")
+            self.assertRegex(page.locator("#d-txt").input_value(), r"^\d{2}\.\d{2}\.\d{4}$")
+
+            # Street / house number split & city never overwritten with street
+            self.assertEqual(page.locator("#st").input_value(), "Musterstraße")
+            self.assertEqual(page.locator("#hnr").input_value(), "1")
+            self.assertEqual(page.locator("#addr-city").input_value(), profile["city"])
+
+            # mat-select filled
+            self.assertEqual(page.locator("#mat-sal").get_attribute("data-selected"), "herr")
+        finally:
+            page.close()
+
+    def test_issue_26_short_companies_stepstone_uuid_and_zero_fill_hints(self):
+        apps = [
+            {
+                "id": 1,
+                "company": "IVU Traffic Technologies AG",
+                "position": "Werkstudent Softwareentwicklung",
+                "status": "Entwurf",
+                "job_url": "https://ivu.de/karriere/1",
+            },
+            {
+                "id": 2,
+                "company": "WTG Holding GmbH",
+                "position": "Working Student IT",
+                "status": "Entwurf",
+                "job_url": "https://wtg.example/jobs/2",
+            },
+            {
+                "id": 3,
+                "company": "E.DIS Netz GmbH",
+                "position": "Werkstudent Datenanalyse",
+                "status": "Entwurf",
+                "job_url": "https://e-dis.de/jobs/3",
+            },
+            {
+                "id": 4,
+                "company": "Stealth Example AG",
+                "position": "Werkstudent Backend Python",
+                "status": "Entwurf",
+                "job_url": "https://www.stepstone.de/stellenangebote--Werkstudent-Backend-Python--999-inline.html",
+            },
+        ]
+
+        page = self.browser.new_page()
+        try:
+            page.set_content("<html><body></body></html>")
+            page.add_script_tag(path=str(POPUP_JS_PATH))
+
+            # <4-char companies
+            m_ivu = page.evaluate(
+                "({apps}) => matchApplicationToTab(apps, 'https://jobs.example.com/apply', 'Softwareentwicklung bei IVU')",
+                {"apps": apps},
+            )
+            self.assertIsNotNone(m_ivu)
+            self.assertEqual(m_ivu["app"]["id"], 1)
+
+            m_wtg = page.evaluate(
+                "({apps}) => matchApplicationToTab(apps, 'https://jobs.example.com/apply', 'IT bei WTG')",
+                {"apps": apps},
+            )
+            self.assertIsNotNone(m_wtg)
+            self.assertEqual(m_wtg["app"]["id"], 2)
+
+            m_edis = page.evaluate(
+                "({apps}) => matchApplicationToTab(apps, 'https://karriere.e-dis.de/stellen/99', 'Bewerbung')",
+                {"apps": apps},
+            )
+            self.assertIsNotNone(m_edis)
+            self.assertEqual(m_edis["app"]["id"], 3)
+
+            # StepStone Smart-Apply UUID URL matched via position tokens in tabTitle
+            m_ss = page.evaluate(
+                "({apps}) => matchApplicationToTab(apps, 'https://www.stepstone.de/smart-apply/application/550e8400-e29b-41d4-a716-446655440000', 'Werkstudent Backend Python (m/w/d) - StepStone')",
+                {"apps": apps},
+            )
+            self.assertIsNotNone(m_ss)
+            self.assertEqual(m_ss["app"]["id"], 4)
+            self.assertEqual(m_ss["reason"], "position")
+
+            # Cookie banner & unexpanded #apply trigger hints when filled === 0
+            page.set_content('<div><a href="#apply">Jetzt bewerben</a></div>')
+            page.add_script_tag(path=str(POPUP_JS_PATH))
+            res_apply = page.evaluate(
+                "async ({kit}) => await autofillInPage(kit, null, true, false)",
+                {"kit": build_mock_kit(load_example_profile())},
+            )
+            self.assertEqual(res_apply["filled"], 0)
+            self.assertEqual(res_apply["hint"], "apply_trigger")
+
+            page.set_content('<div id="onetrust-banner-sdk">Cookies akzeptieren</div>')
+            page.add_script_tag(path=str(POPUP_JS_PATH))
+            res_cookie = page.evaluate(
+                "async ({kit}) => await autofillInPage(kit, null, true, false)",
+                {"kit": build_mock_kit(load_example_profile())},
+            )
+            self.assertEqual(res_cookie["filled"], 0)
+            self.assertEqual(res_cookie["hint"], "cookie")
+        finally:
+            page.close()
+
+    def test_edge_cases_search_label_dial_prefix_address_locality_mat_label_and_popup_hints(self):
+        profile = load_example_profile()
+        kit = build_mock_kit(profile)
+
+        html = """
+        <form>
+          <input id="q-search" type="text" name="q" placeholder="Suche">
+          <label for="ja-lbl">Job-Alert per E-Mail</label><input id="ja-lbl" type="email">
+
+          <select id="dial-prefix" name="prefix">
+            <option value="">--</option>
+            <option value="+43">Austria (+43)</option>
+            <option value="+49">Germany (+49)</option>
+          </select>
+          <input id="tel-main" type="tel" name="phone">
+
+          <input id="loc-city" type="text" name="address_locality" placeholder="Ort">
+          <input id="loc-state" type="text" name="address_state" placeholder="Bundesland">
+
+          <mat-form-field>
+            <mat-label>Anrede</mat-label>
+            <mat-select id="mat-no-aria">
+              <span>Bitte wählen</span>
+            </mat-select>
+          </mat-form-field>
+        </form>
+        <div class="cdk-overlay-container" style="display:none">
+          <div class="mat-mdc-select-panel" role="listbox">
+            <mat-option role="option" data-value="frau">Frau</mat-option>
+            <mat-option role="option" data-value="herr">Herr</mat-option>
+          </div>
+        </div>
+        <script>
+          const matSal = document.getElementById("mat-no-aria");
+          const overlay = document.querySelector(".cdk-overlay-container");
+          matSal.addEventListener("click", () => { overlay.style.display = "block"; });
+          for (const opt of document.querySelectorAll("mat-option")) {
+            opt.addEventListener("click", () => {
+              matSal.textContent = opt.textContent;
+              matSal.setAttribute("data-selected", opt.getAttribute("data-value"));
+              overlay.style.display = "none";
+            });
+          }
+        </script>
+        """
+        page = self.browser.new_page()
+        try:
+            page.set_content(html)
+            page.add_script_tag(path=str(POPUP_JS_PATH))
+            res = page.evaluate(
+                "async ({kit}) => await autofillInPage(kit, null, true, false)",
+                {"kit": kit},
+            )
+            self.assertEqual(res["filled"], 4)
+            self.assertEqual(page.locator("#q-search").input_value(), "")
+            self.assertEqual(page.locator("#ja-lbl").input_value(), "")
+            self.assertEqual(page.locator("#dial-prefix").input_value(), "+49")
+            self.assertEqual(page.locator("#tel-main").input_value(), "170 1234567")
+            self.assertEqual(page.locator("#loc-city").input_value(), profile["city"])
+            self.assertEqual(page.locator("#loc-state").input_value(), "")
+            self.assertEqual(page.locator("#mat-no-aria").get_attribute("data-selected"), "herr")
+        finally:
+            page.close()
+
+        # Verify fillBtn.onclick renders clear status hints in popup.html for apply_trigger and cookie
+        apps = [
+            {"id": 1, "company": "Test GmbH", "position": "Werkstudent", "status": "Entwurf", "job_url": "https://example.com/1"}
+        ]
+        for hint_val, expected_substr in [
+            ("apply_trigger", "Jetzt bewerben"),
+            ("cookie", "Cookie-Banner"),
+        ]:
+            popup_page = self.browser.new_page()
+            try:
+                popup_page.add_init_script(
+                    f"""
+                    const mockApps = {json.dumps(apps)};
+                    const mockKit = {json.dumps(kit)};
+                    window.chrome = {{
+                      tabs: {{
+                        query: async () => [{{ id: 1, url: "https://example.com/1", title: "Test GmbH" }}]
+                      }},
+                      scripting: {{
+                        executeScript: async () => [{{ result: {{ filled: 0, filesAttached: 0, hint: {json.dumps(hint_val)} }} }}]
+                      }}
+                    }};
+                    window.fetch = async (url) => {{
+                      const u = String(url);
+                      if (u.endsWith("/api/applications")) return {{ ok: true, status: 200, json: async () => mockApps }};
+                      if (u.includes("/api/apply-kit/")) return {{ ok: true, status: 200, json: async () => mockKit }};
+                      return {{ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }};
+                    }};
+                    """
+                )
+                popup_page.goto(POPUP_HTML_PATH.as_uri())
+                popup_page.wait_for_function("() => document.getElementById('appSelect').value === '1'")
+                popup_page.locator("#fillBtn").click()
+                popup_page.wait_for_function(
+                    f"() => document.getElementById('statusMsg').textContent.includes({json.dumps(expected_substr)})"
+                )
+                self.assertIn(expected_substr, popup_page.locator("#statusMsg").text_content())
+            finally:
+                popup_page.close()
 
 
 if __name__ == "__main__":

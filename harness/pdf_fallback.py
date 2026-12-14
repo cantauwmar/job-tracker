@@ -152,7 +152,12 @@ def render_profile_cv_pdf(profile: dict, out_path: str) -> str:
         _normalize_certificates_list,
         _normalize_education_list,
         _normalize_experience_list,
+        get_preset,
     )
+
+    preset = get_preset(profile.get("cv_preset"))
+    headings = preset["headings"]
+    skill_labels = preset["skill_labels"]
 
     name = (profile.get("name") or f"{profile.get('first_name', '')} {profile.get('last_name', '')}".strip() or "Lebenslauf").strip()
     degree = (profile.get("degree") or "").strip()
@@ -163,7 +168,7 @@ def render_profile_cv_pdf(profile: dict, out_path: str) -> str:
 
     sections: List[Tuple[str, List[str]]] = []
     if profile.get("summary"):
-        sections.append(("Profil", [str(profile["summary"])]))
+        sections.append((headings["summary"], [str(profile["summary"])]))
 
     exp = _normalize_experience_list(profile)
     if exp:
@@ -176,7 +181,7 @@ def render_profile_cv_pdf(profile: dict, out_path: str) -> str:
             for b in item["bullets"]:
                 lines.append(f"- {b}")
             lines.append("")
-        sections.append(("Berufserfahrung", lines))
+        sections.append((headings["experience"], lines))
 
     edu = _normalize_education_list(profile)
     if edu:
@@ -186,7 +191,7 @@ def render_profile_cv_pdf(profile: dict, out_path: str) -> str:
             lines.append(head)
             if item["details"]:
                 lines.append(item["details"])
-        sections.append(("Aus- & Weiterbildung", lines))
+        sections.append((headings["education"], lines))
 
     projs = profile.get("projects") or []
     if isinstance(projs, list) and projs:
@@ -203,25 +208,25 @@ def render_profile_cv_pdf(profile: dict, out_path: str) -> str:
             if p.get("summary"):
                 lines.append(f"- {p['summary']}")
         if lines:
-            sections.append(("Projekte", lines))
+            sections.append((headings["projects"], lines))
 
     certs = _normalize_certificates_list(profile)
     if certs:
         lines = [" | ".join(x for x in (c["title"], c["issuer"], c["year"]) if x) for c in certs]
-        sections.append(("Zertifikate & Lizenzen", lines))
+        sections.append((headings["certificates"], lines))
 
     skill_lines = [
         f"{lbl}: {profile[k]}"
         for k, lbl in (
-            ("skills_languages", "Fachkenntnisse"),
-            ("skills_tools", "Tools & Systeme"),
-            ("languages", "Sprachen"),
+            ("skills_languages", skill_labels["core"]),
+            ("skills_tools", skill_labels["tools"]),
+            ("languages", skill_labels["languages"]),
             ("drivers_license", "Führerschein / Mobilität"),
         )
         if profile.get(k)
     ]
     if skill_lines:
-        sections.append(("Kenntnisse & Qualifikationen", skill_lines))
+        sections.append((headings["skills"], skill_lines))
 
     return render_structured_pdf(out_path, header_title=name, header_subtitle=subtitle, sections=sections)
 

@@ -319,7 +319,20 @@ PREFILTER_OFFTOPIC_TITLE_RX = re.compile(
     r"\bkassierer\w*|\beinzelhandelskauf\w*|"
     r"\bcall[- ]?center\b|\btelesales\b|\btelefonist\w*|\boutbound[- ]?telefon\w*|\bflyerverteiler\w*|"
     r"\bsteuerfachangestellt\w*|\brechtsanwaltsfachangestellt\w*|\bnotarfachangestellt\w*|"
-    r"\blohnbuchhalt\w*|\bbilanzbuchhalt\w*)",
+    r"\blohnbuchhalt\w*|\bbilanzbuchhalt\w*|"
+    r"\bverfahrenstechnik\w*|\belektrotechnik\w*|\bmaschinenbau\w*|\banlagenbau\w*|"
+    r"\bautomatisierungstechnik\w*|leittechnik\w*|\bbauingenieur\w*|"
+    r"\benergietechnik\w*|\bversorgungstechnik\w*|\bmechatronik\w*)",
+    re.IGNORECASE,
+)
+
+_HYBRID_IT_TITLE_RX = re.compile(
+    r"(software(?:[- ]?(?:entwickl\w*|engineer\w*|architect\w*)|\b)|\bentwickler\w*|"
+    r"\b(?:web|app|system|datenbank|backend|frontend|full[- ]?stack|it|ki|ai|cloud)[- ]?entwickl\w*|"
+    r"developer|programmier\w*|informatik\w*|computer\s*science|python|\bjava\b|c\+\+|typescript|javascript|"
+    r"backend|frontend|full[- ]?stack|data\s*(?:scien\w*|engineer\w*|analy\w*)|"
+    r"machine\s*learning|\bml\b|\bai\b|\bki\b|devops|cloud|linux|datenbank\w*|web[- ]?dev\w*|"
+    r"\bit[- ]?(?:support|security|admin|system)\w*|\bembedded\b)",
     re.IGNORECASE,
 )
 
@@ -372,13 +385,14 @@ def pre_filter_job(
         return False, "Klassische Berufsausbildung / Schülerpraktikum"
 
     # Branchen-Offtopic-Filter nur anwenden, wenn der Treffer nicht selbst in target_roles gesucht wird
+    # und kein hybrider IT-/Software-Bezug im Titel steht (dieser wird vom LLM geprüft)
     offtopic_match = PREFILTER_OFFTOPIC_TITLE_RX.search(clean_title)
-    if offtopic_match:
+    if offtopic_match and not _HYBRID_IT_TITLE_RX.search(clean_title):
         matched_word = offtopic_match.group(0).lower()
         stem = matched_word[:5]
         if not roles_low or (matched_word not in roles_low and stem not in roles_low):
             if is_student or not roles_low:
-                return False, "Fachfremde Tätigkeit (Gastronomie/Pflege/Callcenter/Logistik)"
+                return False, "Fachfremde Tätigkeit / Disziplin (z.B. Pflege/Gastronomie/Callcenter/Ingenieurwesen)"
 
     if PREFILTER_RATER_TRAP_RX.search(clean_title) and not any(k in roles_low for k in ("texter", "lektor", "redaktion", "content")):
         return False, "Reines KI-Text-Rating / Lektorat ohne Fachbezug"

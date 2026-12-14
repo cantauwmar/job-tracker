@@ -578,6 +578,69 @@ class TestApplyKitAPI(unittest.TestCase):
             self.assertFalse(r_mail.json()["window_launched"])
             self.assertTrue(r_mail.json()["mailto_url"].startswith("mailto:jobs%40example.com"))
 
+    def test_salary_parsing_handles_german_thousands_annual_monthly_and_hourly(self):
+        cases = [
+            ("Gehalt: 50.500 € p.a.", "50500", "50.500 €", None),
+            ("Gehalt: 50.000,- € p.a.", "50000", "50.000 €", None),
+            ("Vergütung: 45.000 - 55.000 € / Jahr", "50000", "50.000 €", None),
+            ("Gehalt: 3.200 € / Monat", "38400", "38.400 €", None),
+            ("Gehalt: 52.000 €", "52000", "52.000 €", None),
+            ("Vergütung: 18,50 €/h", None, None, "18.50 €/h"),
+            ("Vergütung: 18 - 22 €", None, None, "21.50 €/h"),
+        ]
+        for idx, (notes, exp_annual_num, exp_annual_text, exp_wage_text) in enumerate(cases, 1):
+            with self.subTest(notes=notes):
+                app_id = self._create_app(f"SalaryCo {idx}", hourly_wage=None, notes=notes)
+                resp = self.client.get(f"/api/apply-kit/{app_id}")
+                self.assertEqual(resp.status_code, 200)
+                body = resp.json()
+                if exp_annual_num is not None:
+                    self.assertEqual(body["expected_annual_wage_num"], exp_annual_num)
+                    self.assertEqual(body["expected_annual_wage_text"], exp_annual_text)
+                    self.assertNotEqual(body["expected_wage_text"], "50 €/h")
+                if exp_wage_text is not None:
+                    self.assertEqual(body["expected_wage_text"], exp_wage_text)
+
+    def test_save_env_settings_allows_imap_folder(self):
+        env_file = self.tmp_path / ".env"
+        with patch.object(main, "get_env_path", lambda: str(env_file)), \
+             patch.dict(os.environ, {}, clear=False):
+            resp = self.client.post("/api/settings/env", json={"IMAP_FOLDER": "Bewerbungen"})
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn('IMAP_FOLDER="Bewerbungen"', env_file.read_text(encoding="utf-8"))
+            self.assertEqual(os.environ.get("IMAP_FOLDER"), "Bewerbungen")
+
+    def test_auto_configure_preserves_min_wage_and_forbidden_fields(self):
+        sources_file = self.tmp_path / "sources_config.json"
+        sources_file.write_text(json.dumps({
+            "settings": {"min_hourly_wage": 15.0, "location": "Berlin", "target_roles": "Alt", "forbidden_fields": "Alt"},
+            "platforms": [],
+        }), encoding="utf-8")
+
+        with patch.object(main, "get_sources_path", lambda: str(sources_file)), \
+             patch("harness.portal_discovery.discover_portals_with_gemini", return_value=[{"id": "stepstone", "name": "StepStone", "enabled": True}]):
+            resp = self.client.post("/api/settings/scout/auto-configure", json={
+                "target_roles": "Pflegefachkraft",
+                "location": "Hamburg",
+                "min_hourly_wage": 21.5,
+                "forbidden_fields": "Zeitarbeit, Callcenter",
+            })
+        self.assertEqual(resp.status_code, 200)
+        saved = json.loads(sources_file.read_text(encoding="utf-8"))
+        self.assertEqual(saved["settings"]["min_hourly_wage"], 21.5)
+        self.assertEqual(saved["settings"]["forbidden_fields"], "Zeitarbeit, Callcenter")
+        self.assertEqual(saved["settings"]["target_roles"], "Pflegefachkraft")
+        self.assertEqual(saved["settings"]["location"], "Hamburg")
+
+    def test_settings_page_has_neutral_labels_and_missing_profile_fields(self):
+        resp = self.client.get("/settings")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.text
+        self.assertIn("Abschluss / Qualifikation", html)
+        self.assertIn("Zeugnis / Nachweis (PDF, optional)", html)
+        for field_id in ("p_dob", "p_place_of_birth", "p_zip_city", "p_address"):
+            self.assertIn(field_id, html)
+
 
 if __name__ == "__main__":
     unittest.main()

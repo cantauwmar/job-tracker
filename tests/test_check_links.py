@@ -557,5 +557,48 @@ class TestCleanupDeadDraftsDbIntegration(unittest.TestCase):
             self.assertEqual(remaining_ids, [3, 4, 5, 6, 7, 8, 9])
 
 
+class TestCheckLinksEndpoint(unittest.TestCase):
+    def test_manual_check_links_endpoint_calls_cleanup_and_handles_errors(self):
+        from fastapi.testclient import TestClient
+        import main
+
+        client = TestClient(main.app)
+        sample_res = {
+            "status": "ok",
+            "checked": 4,
+            "removed_count": 1,
+            "removed": [{"id": 10, "company": "DeadCo", "position": "Dev", "reason": "HTTP 404"}],
+            "dry_run": False,
+        }
+        with patch.object(main, "cleanup_dead_drafts", return_value=sample_res) as mock_clean:
+            resp = client.post("/api/applications/check-links")
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json(), sample_res)
+            mock_clean.assert_called_once_with(dry_run=False)
+
+        with patch.object(main, "cleanup_dead_drafts", side_effect=RuntimeError("DB locked")):
+            resp_err = client.post("/api/applications/check-links")
+            self.assertEqual(resp_err.status_code, 500)
+            self.assertIn("Link-Check fehlgeschlagen", resp_err.json()["detail"])
+
+    def test_auto_dead_link_check_triggered_once_when_scout_finishes(self):
+        from fastapi.testclient import TestClient
+        import main
+
+        client = TestClient(main.app)
+        fake_proc = MagicMock()
+        fake_proc.pid = 424242
+        fake_proc.poll.return_value = 0
+
+        with patch.object(main, "SCOUT_PROCESS", fake_proc), \
+             patch.object(main, "_LAST_CHECKED_SCOUT_PID", None), \
+             patch.object(main, "_trigger_auto_dead_link_check", return_value=True) as mock_trig:
+            r1 = client.get("/api/scout/status")
+            r2 = client.get("/api/scout/status")
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r2.status_code, 200)
+            mock_trig.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
