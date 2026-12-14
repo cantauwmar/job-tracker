@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Tuple
 _EMAIL_RX = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RX = re.compile(r"(?:\+\d{1,3}[\s./-]?)?(?:\(0\)|0)?(?:\d[\s./-]?){8,14}\d")
 _IBAN_RX = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b")
-_BIRTHDATE_RX = re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:19\d{2}|20[01]\d)\b")
+_BIRTHDATE_RX = re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:19\d{2}|200\d|201[0-2])\b")
 _URL_PROFILE_RX = re.compile(r"https?://(?:www\.)?(?:linkedin\.com/in|xing\.com/profile|github\.com)/[A-Za-z0-9._-]+/?", re.IGNORECASE)
 _ZIP_CITY_RX = re.compile(r"\b\d{5}\s+[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ-]+(?:\s+[A-ZÄÖÜ][a-zäöüß-]+)?\b")
 _STREET_RX = re.compile(
@@ -139,6 +139,15 @@ class PiiVault:
             digits = re.sub(r"\D", "", raw)
             # Verhindert Fehl-Treffer auf Jahreszahlen oder kurze IDs
             if len(digits) < 9 or len(digits) > 15:
+                return raw
+            # URL-IDs (z.B. XING Job-IDs nach Bindestrich in https://...) nicht als Telefonnummer maskieren
+            before = m.string[max(0, m.start() - 160):m.start()]
+            last_ws = max(before.rfind(" "), before.rfind("\n"), before.rfind("\t"))
+            token_prefix = before[last_ws + 1:]
+            if "http://" in token_prefix or "https://" in token_prefix or "://" in token_prefix:
+                return raw
+            # Reine Ziffernblöcke ohne '+', führende '0' oder Trennzeichen sind i.d.R. technische IDs
+            if raw.isdigit() and not raw.startswith("0"):
                 return raw
             return self._next_token("TELEFON", raw)
 

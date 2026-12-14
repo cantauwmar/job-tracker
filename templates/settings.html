@@ -93,16 +93,20 @@
       <div class="form-group"><label for="p_apply_email">Bewerbungs-E-Mail (+jobs empfohlen)</label><input id="p_apply_email"></div>
       <div class="form-group"><label for="p_email">Standard-E-Mail</label><input id="p_email"></div>
       <div class="form-group"><label for="p_phone">Telefonnummer</label><input id="p_phone"></div>
-      <div class="form-group"><label for="p_street">Straße &amp; Hausnummer</label><input id="p_street"></div>
-      <div class="form-group"><label for="p_zip">PLZ</label><input id="p_zip"></div>
-      <div class="form-group"><label for="p_city">Stadt</label><input id="p_city"></div>
-      <div class="form-group"><label for="p_university">Universität / Hochschule / Ausbildung</label><input id="p_university"></div>
-      <div class="form-group"><label for="p_degree">Studiengang / Abschluss</label><input id="p_degree" placeholder="z.B. B.Sc. Informatik"></div>
-      <div class="form-group"><label for="p_semester">Aktuelles Semester</label><input id="p_semester" placeholder="z.B. 5. Fachsemester"></div>
-      <div class="form-group"><label for="p_expected_graduation">Erwarteter Abschluss</label><input id="p_expected_graduation" placeholder="z.B. 09/2027"></div>
+      <div class="form-group"><label for="p_dob">Geburtsdatum (optional)</label><input id="p_dob" placeholder="TT.MM.JJJJ"></div>
+      <div class="form-group"><label for="p_place_of_birth">Geburtsort (optional)</label><input id="p_place_of_birth" placeholder="z.B. Hamburg"></div>
+      <div class="form-group"><label for="p_street">Straße &amp; Hausnummer</label><input id="p_street" oninput="syncDerivedAddressFields()"></div>
+      <div class="form-group"><label for="p_zip">PLZ</label><input id="p_zip" oninput="syncDerivedAddressFields()"></div>
+      <div class="form-group"><label for="p_city">Stadt</label><input id="p_city" oninput="syncDerivedAddressFields()"></div>
+      <div class="form-group"><label for="p_zip_city">PLZ &amp; Ort (kombiniert)</label><input id="p_zip_city" placeholder="wird aus PLZ &amp; Stadt abgeleitet" oninput="this.dataset.auto='0'"></div>
+      <div class="form-group"><label for="p_address">Vollständige Adresse</label><input id="p_address" placeholder="wird aus Straße, PLZ &amp; Stadt abgeleitet" oninput="this.dataset.auto='0'"></div>
+      <div class="form-group"><label for="p_university">Ausbildungsstätte / Betrieb / Hochschule</label><input id="p_university" placeholder="z.B. IHK, Berufsschule oder Hochschule"></div>
+      <div class="form-group"><label for="p_degree">Abschluss / Qualifikation</label><input id="p_degree" placeholder="z.B. Ausbildung, Zertifikat oder Studium"></div>
+      <div class="form-group"><label for="p_semester">Aktuelle Phase / Semester (optional)</label><input id="p_semester" placeholder="z.B. 2. Ausbildungsjahr, 5. Semester oder abgeschlossen"></div>
+      <div class="form-group"><label for="p_expected_graduation">Abschlussjahr / -datum (optional)</label><input id="p_expected_graduation" placeholder="z.B. 09/2027"></div>
       <div class="form-group"><label for="p_weekly_hours_num">Wochenstunden (Zahl für Rechner)</label><input id="p_weekly_hours_num" type="number" min="1" max="40"></div>
       <div class="form-group"><label for="p_availability">Verfügbarkeit (Text)</label><input id="p_availability" placeholder="12 bis 18 Wochenstunden, ab sofort"></div>
-      <div class="form-group"><label for="p_github_url">GitHub URL</label><input id="p_github_url" placeholder="https://github.com/..."></div>
+      <div class="form-group"><label for="p_github_url">GitHub URL (optional)</label><input id="p_github_url" placeholder="https://github.com/..."></div>
       <div class="form-group"><label for="p_portfolio_url">Portfolio / LinkedIn URL</label><input id="p_portfolio_url" placeholder="https://..."></div>
       <div class="form-group">
         <label for="p_citizenship">Staatsangehörigkeit</label>
@@ -157,7 +161,7 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="p_transcript_pdf">Studienzeugnis (PDF, optional)</label>
+          <label for="p_transcript_pdf">Zeugnis / Nachweis (PDF, optional)</label>
           <div class="input-row">
             <input id="p_transcript_pdf" placeholder="Dateiname oder Pfad">
             <input type="file" id="up_transcript" accept=".pdf,application/pdf" hidden onchange="uploadDoc('transcript', this, 'p_transcript_pdf')">
@@ -165,7 +169,7 @@
               <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-upload"/></svg>
               Hochladen
             </button>
-            <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('p_transcript_pdf', 'file', 'Studienzeugnis PDF wählen', '*.pdf', true)">
+            <button type="button" class="btn btn-secondary btn-sm native-picker-btn" onclick="browsePath('p_transcript_pdf', 'file', 'Zeugnis / Nachweis PDF wählen', '*.pdf', true)">
               <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-folder"/></svg>
               Wählen
             </button>
@@ -313,7 +317,16 @@
     <div class="form-grid">
       <div class="form-group"><label for="s_min_wage">Mindest-Stundenlohn (€/h)</label><input type="number" step="0.5" id="s_min_wage"></div>
       <div class="form-group"><label for="s_location">Standort-Fokus</label><input id="s_location" placeholder="z.B. Deutschlandweit, Hamburg, München oder Remote"></div>
-      <div class="form-group full"><label for="s_target_roles">Gesuchte Zielrollen &amp; Schwerpunkte</label><textarea id="s_target_roles" rows="2" placeholder="z.B. Pflegefachkraft, Sachbearbeitung, Werkstudent Marketing oder Python-Entwicklung"></textarea></div>
+      <div class="form-group full">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+          <label for="s_target_roles" style="margin:0;">Gesuchte Zielrollen &amp; Schwerpunkte</label>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnGenerateKeywords" onclick="generateScoutKeywords()">
+            <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-sparkle"/></svg>
+            Suchbegriffe &amp; Ausschlüsse aus Profil ableiten
+          </button>
+        </div>
+        <textarea id="s_target_roles" rows="2" placeholder="z.B. Pflegefachkraft, Sachbearbeitung, Werkstudent Marketing oder Python-Entwicklung"></textarea>
+      </div>
       <div class="form-group full"><label for="s_forbidden">Ausschluss-Bereiche</label><textarea id="s_forbidden" rows="2"></textarea></div>
     </div>
     <div style="margin-top:16px;">
@@ -354,20 +367,40 @@
 
   <!-- TAB 3: API KEYS & PFADE -->
   <section id="tab-keys" class="caat-card panel" role="tabpanel">
-    <h2>API-Keys &amp; Verzeichnisse</h2>
-    <p class="panel-sub">Zugangsschlüssel für die KI-Funktionen und lokale Speicherpfade.</p>
+    <h2>KI-Anbieter, API-Keys &amp; Verzeichnisse</h2>
+    <p class="panel-sub">Unterstützt Gemini, OpenAI (GPT), Anthropic (Claude), Mistral, DeepSeek, OpenRouter oder lokales Ollama — alle Daten werden vor jedem Aufruf lokal pseudonymisiert.</p>
     <div class="form-grid">
       <div class="form-group">
-        <label for="e_gemini">Gemini API-Key (Standard / Scout / Mail-Sync)</label>
+        <label for="e_llm_provider">KI-Anbieter (<code>LLM_PROVIDER</code>)</label>
+        <select id="e_llm_provider" onchange="onLlmProviderChange()">
+          <option value="gemini">Google Gemini (Standard)</option>
+          <option value="openai">OpenAI (GPT)</option>
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="mistral">Mistral AI (EU)</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Benutzerdefiniert (Ollama / OpenAI-kompatibel)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="e_llm_key">API-Key (<code>LLM_API_KEY</code>)</label>
         <div class="input-row">
-          <input type="password" id="e_gemini" autocomplete="off" placeholder="AIza...">
-          <button type="button" class="icon-btn" onclick="toggleSecret('e_gemini')" aria-label="API-Key anzeigen oder verbergen">
+          <input type="password" id="e_llm_key" autocomplete="off" placeholder="AIza...">
+          <button type="button" class="icon-btn" onclick="toggleSecret('e_llm_key')" aria-label="API-Key anzeigen oder verbergen">
             <svg class="caat-icon caat-icon-sm" aria-hidden="true"><use href="#caat-eye"/></svg>
           </button>
         </div>
-        <span class="field-hint">Kostenlosen Key erstellen unter <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a></span>
+        <span class="field-hint" id="llmKeyHint">Key erstellen unter <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a></span>
       </div>
       <div class="form-group">
+        <label for="e_llm_model">Modell (optional, Standard-Override)</label>
+        <input id="e_llm_model" placeholder="Standard: gemini-3.5-flash-lite">
+      </div>
+      <div class="form-group" id="llmBaseUrlGroup" style="display:none;">
+        <label for="e_llm_base_url">API Base-URL (<code>LLM_BASE_URL</code>)</label>
+        <input id="e_llm_base_url" placeholder="http://localhost:11434/v1">
+      </div>
+      <div class="form-group" id="geminiProGroup">
         <label for="e_gemini_pro">Gemini Pro API-Key (Optional für Tailoring)</label>
         <div class="input-row">
           <input type="password" id="e_gemini_pro" autocomplete="off">
@@ -394,7 +427,7 @@
     <div class="panel-actions">
       <span class="status-msg" id="msgKeys"></span>
       <div style="display:flex; gap:8px;">
-        <button type="button" class="btn btn-secondary" onclick="testGemini()">Gemini-Key testen</button>
+        <button type="button" class="btn btn-secondary" onclick="testGemini()">KI-Verbindung testen</button>
         <button type="button" class="btn btn-primary" onclick="saveEnv('msgKeys')">Speichern</button>
       </div>
     </div>
@@ -631,8 +664,13 @@
     document.getElementById('s_forbidden').value = st.forbidden_fields || '';
     renderPlatforms();
 
-    document.getElementById('e_gemini').value = env.GEMINI_API_KEY || '';
+    llmPresets = data.llm_presets || {};
+    setSelectValue(document.getElementById('e_llm_provider'), env.LLM_PROVIDER || 'gemini');
+    document.getElementById('e_llm_key').value = env.LLM_API_KEY || env.GEMINI_API_KEY || '';
+    document.getElementById('e_llm_model').value = env.LLM_MODEL || '';
+    document.getElementById('e_llm_base_url').value = env.LLM_BASE_URL || '';
     document.getElementById('e_gemini_pro').value = env.GEMINI_PRO_API_KEY || '';
+    onLlmProviderChange();
     document.getElementById('e_bew_dir').value = env.BEWERBUNG_DIR || '';
     document.getElementById('e_out_dir').value = env.TAILOR_OUTPUT_DIR || '';
     document.getElementById('e_mail_bridge').value = env.MAIL_BRIDGE_PATH || '';
@@ -871,10 +909,60 @@
     }
   }
 
+  const EXAMPLE_TEMPLATE_DEFAULTS = {
+    address: 'Musterstraße 1, 10115 Berlin',
+    zip_city: '10115 Berlin',
+    study_focus: 'Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen',
+    prior_education: 'B.Sc. Informatik an der Universität Potsdam (10/2023–09/2024)',
+    school: 'Abitur (Note 2,0)',
+    school_details: 'Leistungskurs Informatik',
+    internship: 'Praktikant im IT-Bereich (Prozessmanagement, Systemdokumentation)',
+  };
+
+  function syncDerivedAddressFields() {
+    const street = (document.getElementById('p_street')?.value || '').trim();
+    const zip = (document.getElementById('p_zip')?.value || '').trim();
+    const city = (document.getElementById('p_city')?.value || '').trim();
+    const zipCity = [zip, city].filter(Boolean).join(' ');
+    const fullAddr = [street, zipCity].filter(Boolean).join(', ');
+
+    const zcEl = document.getElementById('p_zip_city');
+    if (zcEl && (!zcEl.value.trim() || zcEl.value.trim() === EXAMPLE_TEMPLATE_DEFAULTS.zip_city || zcEl.dataset.auto === '1')) {
+      zcEl.value = zipCity;
+      zcEl.dataset.auto = '1';
+    }
+    const addrEl = document.getElementById('p_address');
+    if (addrEl && (!addrEl.value.trim() || addrEl.value.trim() === EXAMPLE_TEMPLATE_DEFAULTS.address || addrEl.dataset.auto === '1')) {
+      addrEl.value = fullAddr;
+      addrEl.dataset.auto = '1';
+    }
+  }
+
+  function clearTemplateDefaults(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    for (const [k, sampleVal] of Object.entries(EXAMPLE_TEMPLATE_DEFAULTS)) {
+      if ((obj[k] || '').trim() === sampleVal) obj[k] = '';
+    }
+    return obj;
+  }
+
   function collectCurrentProfile() {
     syncCvStationsFromDOM();
     const updated = { ...rawProfile };
     document.querySelectorAll('[id^="p_"]').forEach(el => { updated[el.id.slice(2)] = el.value.trim(); });
+    const isTemplateUser = (updated.name || '') === 'Max Mustermann'
+      && (updated.email || '') === 'max.mustermann@example.com';
+    if (!isTemplateUser) {
+      clearTemplateDefaults(updated);
+    }
+    const derivedZipCity = [updated.zip || '', updated.city || ''].filter(Boolean).join(' ');
+    const derivedAddress = [updated.street || '', derivedZipCity].filter(Boolean).join(', ');
+    if (!updated.zip_city || (!isTemplateUser && updated.zip_city === EXAMPLE_TEMPLATE_DEFAULTS.zip_city)) {
+      updated.zip_city = derivedZipCity;
+    }
+    if (!updated.address || (!isTemplateUser && updated.address === EXAMPLE_TEMPLATE_DEFAULTS.address)) {
+      updated.address = derivedAddress;
+    }
     updated.experience = cvState.experience
       .filter(x => x.role || x.organization)
       .map(x => ({ ...x, bullets: x.bullets.split('\n').map(s => s.trim()).filter(Boolean) }));
@@ -901,6 +989,7 @@
         setMsg('msgProfile', data.detail || 'CV-Import fehlgeschlagen.', false);
         return;
       }
+      clearTemplateDefaults(rawProfile);
       const imp = data.imported || {};
       if (imp.cv_preset) setSelectValue(document.getElementById('p_cv_preset'), imp.cv_preset);
       if (imp.summary) document.getElementById('p_summary').value = imp.summary;
@@ -934,7 +1023,13 @@
         return;
       }
       window.open(data.url, '_blank', 'noopener,noreferrer');
-      setMsg('msgProfile', data.mode === 'pdf' ? 'LaTeX-PDF Vorschau geöffnet.' : 'Druckfertige A4-HTML-Vorschau geöffnet (mit „Als PDF drucken“).');
+      if (data.mode === 'pdf') {
+        setMsg('msgProfile', 'LaTeX-PDF Vorschau geöffnet.');
+      } else if (data.fallback_reason) {
+        setMsg('msgProfile', `HTML-Vorschau geöffnet (${data.fallback_reason})`, false);
+      } else {
+        setMsg('msgProfile', 'Druckfertige A4-HTML-Vorschau geöffnet (mit „Als PDF drucken“).');
+      }
     } catch (e) {
       setMsg('msgProfile', `Vorschau-Fehler: ${e}`, false);
     }
@@ -949,6 +1044,37 @@
     else setMsg('msgProfile', 'Fehler beim Speichern.', false);
   }
 
+  async function generateScoutKeywords() {
+    const btn = document.getElementById('btnGenerateKeywords');
+    if (btn) btn.disabled = true;
+    setMsg('msgScout', 'Leite passende Suchbegriffe & Ausschlüsse aus deinem Profil ab...');
+    try {
+      const location = document.getElementById('s_location')?.value.trim() || 'Deutschlandweit';
+      const target_roles = document.getElementById('s_target_roles')?.value.trim() || '';
+      const forbidden_fields = document.getElementById('s_forbidden')?.value.trim() || '';
+      const res = await fetch('/api/settings/scout/generate-keywords', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ location, target_roles, forbidden_fields }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const rolesEl = document.getElementById('s_target_roles');
+        const forbEl = document.getElementById('s_forbidden');
+        if (rolesEl && data.target_roles !== undefined) rolesEl.value = data.target_roles;
+        if (forbEl && data.forbidden_fields !== undefined) forbEl.value = data.forbidden_fields;
+        const srcHint = data.source === 'llm' ? 'KI' : 'Profil-Regeln';
+        setMsg('msgScout', `Suchbegriffe & Ausschlüsse (${srcHint}) übernommen. Bitte prüfen und speichern.`);
+      } else {
+        setMsg('msgScout', data.detail || 'Keyword-Generierung fehlgeschlagen.', false);
+      }
+    } catch (e) {
+      setMsg('msgScout', `Fehler: ${e}`, false);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function autoConfigurePortals() {
     const btn = document.getElementById('btnAutoPortals');
     if (btn) btn.disabled = true;
@@ -956,13 +1082,27 @@
     try {
       const target_roles = document.getElementById('s_target_roles').value.trim();
       const location = document.getElementById('s_location').value.trim() || 'Deutschlandweit';
+      const minWageRaw = document.getElementById('s_min_wage')?.value;
+      const min_hourly_wage = minWageRaw !== '' && minWageRaw !== undefined ? parseFloat(minWageRaw) : undefined;
+      const forbidden_fields = document.getElementById('s_forbidden')?.value.trim();
+      const bodyPayload = { target_roles, location };
+      if (!Number.isNaN(min_hourly_wage) && min_hourly_wage !== undefined) bodyPayload.min_hourly_wage = min_hourly_wage;
+      if (forbidden_fields !== undefined) bodyPayload.forbidden_fields = forbidden_fields;
+
       const res = await fetch('/api/settings/scout/auto-configure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_roles, location }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json();
       if (res.ok) {
+        rawSources.settings = {
+          ...(rawSources.settings || {}),
+          target_roles,
+          location,
+          ...(bodyPayload.min_hourly_wage !== undefined ? { min_hourly_wage: bodyPayload.min_hourly_wage } : {}),
+          ...(bodyPayload.forbidden_fields !== undefined ? { forbidden_fields: bodyPayload.forbidden_fields } : {}),
+        };
         rawSources.platforms = data.platforms || [];
         renderPlatforms();
         setMsg('msgScout', `${data.count || 0} passende Portale priorisiert & gespeichert.`);
@@ -998,9 +1138,37 @@
     else setMsg('msgScout', 'Fehler beim Speichern.', false);
   }
 
+  let llmPresets = {};
+
+  function onLlmProviderChange() {
+    const provider = document.getElementById('e_llm_provider')?.value || 'gemini';
+    const preset = llmPresets[provider] || {};
+    const keyEl = document.getElementById('e_llm_key');
+    const modelEl = document.getElementById('e_llm_model');
+    const hintEl = document.getElementById('llmKeyHint');
+    const baseGrp = document.getElementById('llmBaseUrlGroup');
+    const proGrp = document.getElementById('geminiProGroup');
+    if (keyEl && preset.placeholder) keyEl.placeholder = preset.placeholder;
+    if (modelEl && preset.fast_model) modelEl.placeholder = `Standard: ${preset.fast_model}`;
+    if (baseGrp) baseGrp.style.display = provider === 'custom' ? '' : 'none';
+    if (proGrp) proGrp.style.display = provider === 'gemini' ? '' : 'none';
+    if (hintEl) {
+      if (preset.key_url) {
+        hintEl.innerHTML = `API-Key erstellen unter <a href="${escAttr(preset.key_url)}" target="_blank" rel="noopener noreferrer">${escAttr(preset.key_label || preset.key_url)}</a>`;
+      } else {
+        hintEl.textContent = 'Für lokales Ollama (http://localhost:11434/v1) kann der Key leer bleiben.';
+      }
+    }
+  }
+
   async function saveEnv(msgId) {
+    const provider = document.getElementById('e_llm_provider').value;
+    const llmKey = document.getElementById('e_llm_key').value;
     const payload = {
-      GEMINI_API_KEY: document.getElementById('e_gemini').value,
+      LLM_PROVIDER: provider,
+      LLM_API_KEY: llmKey,
+      LLM_MODEL: document.getElementById('e_llm_model').value,
+      LLM_BASE_URL: document.getElementById('e_llm_base_url').value,
       GEMINI_PRO_API_KEY: document.getElementById('e_gemini_pro').value,
       BEWERBUNG_DIR: document.getElementById('e_bew_dir').value,
       TAILOR_OUTPUT_DIR: document.getElementById('e_out_dir').value,
@@ -1011,6 +1179,7 @@
       IMAP_PASSWORD: document.getElementById('e_imap_pw').value,
       IMAP_FOLDER: document.getElementById('e_imap_folder').value,
     };
+    if (provider === 'gemini') payload.GEMINI_API_KEY = llmKey;
     const res = await fetch('/api/settings/env', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
@@ -1019,10 +1188,10 @@
   }
 
   async function testGemini() {
-    setMsg('msgKeys', 'Teste Gemini API...');
+    setMsg('msgKeys', 'Teste KI-Verbindung...');
     const res = await fetch('/api/settings/test-gemini', { method: 'POST' });
     const data = await res.json();
-    if (res.ok) setMsg('msgKeys', `Gemini verbunden (${data.reply})`);
+    if (res.ok) setMsg('msgKeys', `${data.provider || 'KI'} verbunden (${data.reply})`);
     else setMsg('msgKeys', data.detail || 'Fehler beim Test', false);
   }
 

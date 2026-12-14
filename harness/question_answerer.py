@@ -6,8 +6,10 @@ from google.genai.types import HttpOptions, HttpRetryOptions
 from pydantic import BaseModel
 
 try:
+    from harness.llm import generate_json
     from harness.privacy_guard import PiiVault
 except ImportError:
+    from llm import generate_json
     from privacy_guard import PiiVault
 
 
@@ -89,15 +91,6 @@ def answer_form_questions(
     if not clean_questions:
         return []
 
-    if client is None:
-        api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY ist nicht gesetzt (siehe Einstellungen).")
-        client = genai.Client(
-            api_key=api_key,
-            http_options=HttpOptions(timeout=15000, retry_options=HttpRetryOptions(attempts=1)),
-        )
-
     app_ctx = app_context or {}
     company = str(app_ctx.get("company") or "").strip()
     position = str(app_ctx.get("position") or "").strip()
@@ -135,34 +128,30 @@ def answer_form_questions(
     vault = PiiVault(profile or {})
     safe_prompt = vault.scrub(prompt)
 
-    last_err: Optional[Exception] = None
-    for model_name in CANDIDATE_MODELS:
-        try:
-            res = client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": FormAnswersResponse,
-                },
+    try:
+        parsed = generate_json(
+            safe_prompt,
+            FormAnswersResponse,
+            tier="fast",
+            timeout=15,
+            client=client,
+            models=list(CANDIDATE_MODELS),
+        )
+        out: List[Dict[str, str]] = []
+        q_limits = {q["id"]: q["max_length"] for q in clean_questions}
+        valid_ids = {q["id"] for q in clean_questions}
+        for idx, item in enumerate(parsed.answers):
+            raw_id = vault.unscrub((item.id or "").strip())
+            resolved_id = raw_id if raw_id in valid_ids else (
+                clean_questions[idx]["id"] if idx < len(clean_questions) else raw_id
             )
-            parsed = FormAnswersResponse.model_validate_json(res.text)
-            out: List[Dict[str, str]] = []
-            q_limits = {q["id"]: q["max_length"] for q in clean_questions}
-            valid_ids = {q["id"] for q in clean_questions}
-            for idx, item in enumerate(parsed.answers):
-                raw_id = vault.unscrub((item.id or "").strip())
-                resolved_id = raw_id if raw_id in valid_ids else (
-                    clean_questions[idx]["id"] if idx < len(clean_questions) else raw_id
-                )
-                ans_text = vault.unscrub((item.answer or "").strip())
-                limit = q_limits.get(resolved_id, 0)
-                if limit > 0 and len(ans_text) > limit:
-                    ans_text = ans_text[:limit].rsplit(" ", 1)[0].strip()
-                out.append({"id": resolved_id, "answer": ans_text})
-            return out
-        except Exception as e:
-            last_err = e
-            continue
-
-    raise RuntimeError(f"KI-Beantwortung fehlgeschlagen: {last_err}")
+            ans_text = vault.unscrub((item.answer or "").strip())
+            limit = q_limits.get(resolved_id, 0)
+            if limit > 0 and len(ans_text) > limit:
+                ans_text = ans_text[:limit].rsplit(" ", 1)[0].strip()
+            out.append({"id": resolved_id, "answer": ans_text})
+        return out
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"KI-Beantwortung fehlgeschlagen: {e}")

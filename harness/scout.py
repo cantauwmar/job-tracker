@@ -23,11 +23,18 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 try:
+    from harness.llm import generate_json, get_provider
+except ImportError:
+    from llm import generate_json, get_provider
+
+try:
+    from harness.check_links import cleanup_dead_drafts
     from harness.matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from harness.paths import get_env_path, get_profile_path, get_sources_path, get_state_file
     from harness.privacy_guard import PiiVault
     from harness.skill_discovery import discover_missing_skills_from_jobs
 except ImportError:
+    from check_links import cleanup_dead_drafts
     from matcher import SKILLS_CATALOG, extract_skills, is_agency_posting, pre_filter_job
     from paths import get_env_path, get_profile_path, get_sources_path, get_state_file
     from privacy_guard import PiiVault
@@ -39,6 +46,10 @@ ENV_PATH = get_env_path()
 CONFIG_PATH = get_sources_path()
 SEEN_JOBS_FILE = get_state_file("seen_jobs.json")
 WEB_PROFILES_FILE = get_state_file("web_profiles.json")
+TRACKER_API_BASE = (
+    os.getenv("CAAT_API_URL")
+    or f"http://127.0.0.1:{os.getenv('CAAT_PORT') or os.getenv('PORT') or '8000'}"
+).rstrip("/")
 
 load_dotenv(ENV_PATH)
 
@@ -63,9 +74,11 @@ def _build_client(api_key: Optional[str] = None):
 
 def _get_client():
     global client
+    if get_provider() != "gemini":
+        return client
     if client is None:
         client = _build_client()
-    if client is None:
+    if client is None and not (os.getenv("LLM_API_KEY") or "").strip():
         raise ValueError("GEMINI_API_KEY is not set.")
     return client
 
@@ -110,21 +123,26 @@ def create_job_signature(company: str, position: str) -> str:
     return f"{c}::{p}"
 
 def normalize_job_type(raw_type: str, position: str = "") -> str:
-    """Mappt freie LLM-Strings und Rollen exakt auf das SQLite/FastAPI Enum"""
+    """Mappt freie LLM-Strings und Rollen exakt auf das SQLite/FastAPI Enum."""
     text = f"{raw_type or ''} {position or ''}".lower()
-    tech_keywords = [
-        "it", "software", "data", "daten", "develop", "entwickl", "tech", "web",
-        "cloud", "qa", "support", "engineer", "helpdesk", "code", "admin", "ai",
-        "ki", "comput", "robot", "network", "system", "programm", "digital", "integrat", "crm"
-    ]
-    if any(k in text for k in tech_keywords):
-        return "IT-Werkstudent"
-    elif "mini" in text:
+    if "mini" in text:
         return "Standard-Minijob"
-    elif any(k in text for k in ["werkstudent", "student", "working student"]):
+
+    is_student_role = any(
+        k in text for k in ("werkstudent", "working student", "student", "hiwi", "aushilfe", "praktik")
+    )
+    tech_keywords = [
+        "it-", "it ", " it", "software", "data", "daten", "develop", "entwickl", "tech", "web",
+        "cloud", "qa", "support", "engineer", "helpdesk", "code", "admin", "ai", "ki",
+        "comput", "robot", "network", "system", "programm", "informatik"
+    ]
+    if is_student_role:
+        if any(k in text for k in tech_keywords):
+            return "IT-Werkstudent"
         return "Werkstudent (Non-IT)"
-    else:
-        return "Sonstige"
+
+    # Vollzeit-/Fachkraft-Rollen (z.B. Marketing, Pflege, BWL, auch mit "Digital"/"CRM") niemals als IT-Werkstudent einstufen
+    return "Sonstige"
 
 def load_seen_cache() -> dict:
     """Lädt bereits geprüfte URLs und Signaturen aus seen_jobs.json"""
@@ -207,10 +225,11 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
         else "Passendes Arbeitszeitmodell (Vollzeit, Teilzeit oder flexibel laut Ausschreibung)"
     )
     senior_rule = (
-        "\n    3. Vollzeit- oder Senior-Positionen:\n       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder reine 40h/Woche Vollzeitstellen -> KEIN Match."
+        "\n    4. Vollzeit- oder Senior-Positionen:\n       - Positionen mit mehrjähriger Vollzeit-Berufserfahrung (>2-3 Jahre), Senior, Lead, Principal, oder reine 40h/Woche Vollzeitstellen -> KEIN Match."
         if student_mode
         else ""
     )
+    wage_rule_num = 5 if student_mode else 4
     dual_rule = ""
     if semester_info and not allow_dual:
         dual_rule = f"\n    - Duales Studium / Ausbildung: Kandidat:in ist bereits immatrikuliert ({semester_info}) und sucht KEIN neues Studium/Ausbildung -> 'Duales Studium' oder 'Ausbildung' SOFORT ABLEHNEN (is_match = false)!"
@@ -228,9 +247,14 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
     AUSSCHLUSS-REGELN (is_match = false):
     1. Explizit ausgeschlossene Bereiche:
        - Wenn die Stelle klar zu den ausgeschlossenen Bereichen ({forbidden}) gehört -> KEIN Match!
-    2. Völlig fachfremde Stellen:
-       - Stellen, die thematisch gar nichts mit den gesuchten Rollen ({target_roles}) zu tun haben -> KEIN Match.{senior_rule}
-    4. Schlechter Stundenlohn:
+    2. Völlig fachfremde Stellen & abweichende Studienrichtungen:
+       - Stellen, die thematisch gar nichts mit den gesuchten Rollen ({target_roles}) zu tun haben -> KEIN Match.
+       - Stellen, die ausdrücklich ein anderes Studium oder eine fachfremde Ingenieur-/Fachrichtung verlangen (z.B. Verfahrenstechnik, Elektrotechnik, Maschinenbau, Anlagenbau, Bauingenieurwesen, BWL), die nicht zu {edu_line} oder {target_roles} passt -> KEIN Match!
+       - Allgemeine "Softwarekenntnisse", "Berechnungstools", "CAD" oder "MS Office" machen eine nicht-IT Ingenieur-/Technikstelle NICHT zu einem IT-/Software-Match.
+       - Reine Abschluss-Stichworte in den gesuchten Rollen (z.B. "Bachelor", "Master", "Studium") sind für sich allein KEIN thematischer Match, wenn die Fachrichtung nicht passt.
+    3. Standort-Prüfung:
+       - Wenn Standort "{location}" eine konkrete Stadt vorgibt, lehne reine Vor-Ort-Stellen in anderen Städten (ohne explizites Remote/Homeoffice) ab!{senior_rule}
+    {wage_rule_num}. Schlechter Stundenlohn:
        - Falls ein konkreter Stundenlohn unter {min_wage} €/h genannt wird -> KEIN Match.{dual_rule}
 
     MATCH-BEDINGUNGEN (is_match = true):
@@ -247,30 +271,20 @@ def _build_eval_criteria(settings: dict, profile: dict) -> str:
 def _generate_with_fallback(prompt: str, response_schema, profile: dict):
     active_client = _get_client()
     safe_prompt = PiiVault(profile).scrub(prompt)
-    for model_name in CANDIDATE_MODELS:
-        try:
-            response = active_client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": response_schema,
-                },
-            )
-            return response_schema.model_validate_json(response.text)
-        except Exception as e:
-            err_msg = str(e)
-            if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
-                print(f"[WAIT] Rate Limit erreicht (429). Pausiere 10s...")
-                time.sleep(10)
-            elif "503" in err_msg or "UNAVAILABLE" in err_msg:
-                print(f"[WARN] {model_name} ausgelastet (503). Versuche Fallback-Modell...")
-            elif "DEADLINE" in err_msg or "Timeout" in err_msg or "timeout" in err_msg:
-                print(f"[TIMEOUT] {model_name} Timeout (>10s). Versuche Fallback-Modell...")
-            else:
-                print(f"[WARN] {model_name} Hinweis ({type(e).__name__}). Versuche Fallback...")
-            continue
-    return None
+    try:
+        return generate_json(
+            safe_prompt,
+            response_schema,
+            tier="fast",
+            timeout=25,
+            client=active_client,
+            models=CANDIDATE_MODELS,
+        )
+    except ValueError:
+        raise
+    except Exception as e:
+        print(f"[WARN] LLM-Auswertung fehlgeschlagen ({type(e).__name__}).")
+        return None
 
 
 def evaluate_job(raw_text: str, settings: dict = None) -> Optional[JobEvaluation]:
@@ -315,7 +329,7 @@ def evaluate_jobs_batch(raw_texts: List[str], settings: dict = None) -> List[Opt
     return out
 
 # 5. Tracker API & Benachrichtigung
-def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
+def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = "") -> bool:
     clean_company = (eval_data.company or "Unbekannt").strip()
     clean_position = (eval_data.position or "Werkstudent").strip()
     clean_job_type = normalize_job_type(eval_data.job_type, eval_data.position)
@@ -347,19 +361,30 @@ def save_to_tracker(eval_data: JobEvaluation, job_url: str, raw_text: str = ""):
         "notes": notes
     }
     try:
-        r = requests.post("http://localhost:8000/api/applications", json=payload, timeout=5)
-        if r.status_code == 201:
+        r = requests.post(f"{TRACKER_API_BASE}/api/applications", json=payload, timeout=5)
+        if r.status_code in (200, 201):
             print(f"[SAVE] Gespeichert im Tracker: {clean_company} - {clean_position}")
+            return True
         else:
             print(f"[WARN] Tracker API Antwort ({r.status_code}): {r.text[:120]}")
+            return False
     except Exception as e:
         print(f"[WARN] Konnte Stelle nicht im Tracker speichern: {e}")
+        return False
 
 def notify(title: str, message: str):
     import shutil
+    if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        return
     if shutil.which("notify-send"):
         try:
-            subprocess.run(["notify-send", title, message], check=False)
+            subprocess.run(
+                ["notify-send", title, message],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
         except Exception:
             pass
 
@@ -377,7 +402,7 @@ def fetch_worker_stepstone(platform_cfg: dict) -> List[dict]:
       for p in range(1, pages + 1):
         url = f"{base_url}?page={p}"
         try:
-            r = requests.get(url, headers=HEADERS, timeout=10)
+            r = requests.get(url, headers=HEADERS, timeout=18)
             if r.status_code != 200:
                 continue
             soup = BeautifulSoup(r.text, "html.parser")
@@ -674,24 +699,16 @@ def _discover_web_profile(url: str, html_text: str) -> Optional[WebBoardProfile]
         f"Links im Hauptbereich:\n" + "\n".join(samples)
     )
     try:
-        active_client = _get_client()
+        return generate_json(
+            prompt,
+            WebBoardProfile,
+            tier="fast",
+            timeout=25,
+            client=client,
+            models=CANDIDATE_MODELS,
+        )
     except Exception:
         return None
-
-    for model_name in CANDIDATE_MODELS:
-        try:
-            res = active_client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": WebBoardProfile,
-                },
-            )
-            return WebBoardProfile.model_validate_json(res.text)
-        except Exception:
-            continue
-    return None
 
 
 def _extract_with_profile(
@@ -867,7 +884,7 @@ def main():
 
     # Bekannte Stellen auch aus der lokalen Job-Tracker DB synchronisieren
     try:
-        r = requests.get("http://localhost:8000/api/applications", timeout=5)
+        r = requests.get(f"{TRACKER_API_BASE}/api/applications", timeout=5)
         if r.status_code == 200:
             for app in r.json():
                 if app.get("job_url"):
@@ -923,8 +940,7 @@ def main():
                 seen_urls.add(url)
             continue
 
-        if url:
-            seen_urls.add(url)
+        # url noch NICHT vor der Bewertung in seen_urls legen (verhindert Cache-Vergiftung bei API-/Save-Fehlern)
         if raw_sig:
             queued_sigs.add(raw_sig)
 
@@ -957,18 +973,22 @@ def main():
                     seen_urls.add(url)
                 continue
 
-            if url:
-                seen_urls.add(url)
-            if sig:
-                seen_signatures.add(sig)
-
             if evaluation.is_match:
                 print(f"[MATCH] [{source}] {evaluation.company} - {evaluation.position} ({evaluation.hourly_wage or '?'} EUR/h)")
                 print(f"   Grund: {evaluation.reason}")
-                save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
-                new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
-                new_matches += 1
+                saved = save_to_tracker(evaluation, job_url=url, raw_text=raw_text)
+                if saved:
+                    if url:
+                        seen_urls.add(url)
+                    if sig:
+                        seen_signatures.add(sig)
+                    new_job_snippets.append(f"{evaluation.position}: {evaluation.reason}\n{raw_text[:450]}")
+                    new_matches += 1
             else:
+                if url:
+                    seen_urls.add(url)
+                if sig:
+                    seen_signatures.add(sig)
                 print(f"[NO-MATCH] [{source}] {evaluation.position[:45]}: {evaluation.reason[:70]}...")
 
         if batch_start + BATCH_SIZE < len(pending_evals):
@@ -982,6 +1002,19 @@ def main():
         added_skills = discover_missing_skills_from_jobs(new_job_snippets, list(SKILLS_CATALOG.keys()))
         if added_skills > 0:
             print(f"[SKILLS] {added_skills} neue Fach-Skills automatisch in den Skill-Katalog aufgenommen.")
+
+    if os.getenv("CAAT_SKIP_DEAD_LINK_CHECK", "").strip().lower() not in ("1", "true", "yes", "on"):
+        try:
+            print("[LINKS] Starte automatischen Dead-Link-Check für Entwurf-Inserate...")
+            link_res = cleanup_dead_drafts(dry_run=False)
+            checked_links = link_res.get("checked", 0)
+            removed_links = link_res.get("removed_count", 0)
+            print(
+                f"[LINKS] Dead-Link-Check abgeschlossen: {checked_links} Entwürfe geprüft, "
+                f"{removed_links} tote Inserate entfernt."
+            )
+        except Exception as e:
+            print(f"[WARN] Automatischer Dead-Link-Check fehlgeschlagen: {e}")
 
     print("=" * 60)
     print(

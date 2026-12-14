@@ -14,6 +14,7 @@ from xml.etree import ElementTree
 
 from pydantic import BaseModel, Field
 
+from harness.llm import generate_json
 from harness.privacy_guard import PiiVault
 
 CV_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -180,6 +181,27 @@ def get_preset(preset_key: Optional[str]) -> Dict[str, Any]:
     return CV_PRESETS.get(key, CV_PRESETS["general"])
 
 
+_IT_PRESET_HINT_RE = re.compile(
+    r"\b(informatik|computer\s*science|software|developer|entwickl\w*|data\s*science|machine\s*learning|python|java|javascript|typescript|c\+\+|devops|cyber)\b",
+    re.IGNORECASE,
+)
+
+
+def get_profile_preset(profile: Optional[dict]) -> Dict[str, Any]:
+    """Liest das gesetzte Preset oder leitet bei fehlendem Feld automatisch IT/Engineering aus dem Profil ab."""
+    prof = profile if isinstance(profile, dict) else {}
+    explicit = (prof.get("cv_preset") or "").strip().lower()
+    if explicit in CV_PRESETS:
+        return CV_PRESETS[explicit]
+    probe = " ".join(
+        str(prof.get(k) or "")
+        for k in ("degree", "study_focus", "skills_languages", "skills_tools", "github_url")
+    )
+    if (prof.get("github_url") or "").strip() or _IT_PRESET_HINT_RE.search(probe):
+        return CV_PRESETS["it_engineering"]
+    return CV_PRESETS["general"]
+
+
 def extract_cv_text_from_bytes(filename: str, content_bytes: bytes) -> str:
     """Extrahiert Klartext lokal aus PDF (pypdf) oder DOCX (stdlib zipfile+XML)."""
     ext = os.path.splitext(filename or "")[1].lower()
@@ -267,18 +289,10 @@ def import_cv_with_llm(
     if not raw_text or len(raw_text) < 30:
         raise ValueError("Die Datei enthält keinen auslesbaren Text (evtl. ein reiner Bild-Scan?).")
 
-    key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
-    if not key:
-        raise ValueError("Kein GEMINI_API_KEY konfiguriert. Bitte zuerst unter API-Keys eintragen.")
-
     vault = PiiVault(current_profile or {})
     vault.seed_from_cv_header(raw_text)
     safe_text = vault.scrub(raw_text[:18000])
 
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client(api_key=key)
     prompt = f"""Du bist ein präziser Lebenslauf-Parser für deutschsprachige Bewerbungsunterlagen.
 Analysiere den folgenden (lokal pseudonymisierten) Lebenslauf-Text und extrahiere alle fachlichen Stationen, Ausbildungen, Projekte, Zertifikate und Kenntnisse strukturiert.
 
@@ -292,26 +306,21 @@ WICHTIGE REGELN:
 LEBENSLAUF-TEXT:
 {safe_text}
 """
-    response = None
-    last_err: Optional[Exception] = None
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=ImportedCVSchema,
-                    temperature=0.1,
-                ),
-            )
-            break
-        except Exception as e:
-            last_err = e
-            continue
-    if response is None:
-        raise RuntimeError(f"CV-Import über Gemini fehlgeschlagen: {last_err}")
-    parsed = json.loads(response.text)
+    try:
+        parsed_model = generate_json(
+            prompt,
+            ImportedCVSchema,
+            tier="fast",
+            temperature=0.1,
+            timeout=25,
+            api_key=api_key,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"CV-Import über KI fehlgeschlagen: {e}")
+    parsed = parsed_model.model_dump()
 
     def _unscrub_any(obj: Any) -> Any:
         if isinstance(obj, str):
@@ -335,6 +344,71 @@ LEBENSLAUF-TEXT:
             proj["key"] = slug[:32] or f"projekt_{idx}"
 
     return restored
+
+
+_EXAMPLE_TEMPLATE_FIELDS: Dict[str, str] = {
+    "address": "Musterstraße 1, 10115 Berlin",
+    "zip_city": "10115 Berlin",
+    "study_focus": "Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen",
+    "prior_education": "B.Sc. Informatik an der Universität Potsdam (10/2023–09/2024)",
+    "school": "Abitur (Note 2,0)",
+    "school_details": "Leistungskurs Informatik",
+    "internship": "Praktikant im IT-Bereich (Prozessmanagement, Systemdokumentation)",
+}
+
+
+def _is_example_template_profile(profile: Dict[str, Any]) -> bool:
+    if profile.get("custom_cv_pdf"):
+        return False
+    name = (profile.get("name") or "").strip()
+    first = (profile.get("first_name") or "").strip()
+    last = (profile.get("last_name") or "").strip()
+    email = (profile.get("email") or "").strip()
+    has_structured = bool(profile.get("experience") or profile.get("education"))
+    if has_structured and (profile.get("cv_preset") or "general") != "it_engineering":
+        return False
+    return (
+        name == "Max Mustermann"
+        and first in ("", "Max")
+        and last in ("", "Mustermann")
+        and email in ("", "max.mustermann@example.com")
+    )
+
+
+def sanitize_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
+    """Entfernt geleakte Max-Mustermann-Beispieldaten und leitet zip_city/address sauber ab."""
+    if not isinstance(profile, dict):
+        return {}
+    cleaned = dict(profile)
+    is_template = _is_example_template_profile(cleaned)
+    if not is_template:
+        for field, sample_val in _EXAMPLE_TEMPLATE_FIELDS.items():
+            if (cleaned.get(field) or "").strip() == sample_val:
+                cleaned[field] = ""
+
+    street = (cleaned.get("street") or "").strip()
+    zip_code = (cleaned.get("zip") or "").strip()
+    city = (cleaned.get("city") or "").strip()
+    derived_zip_city = f"{zip_code} {city}".strip()
+    derived_address = ", ".join(p for p in (street, derived_zip_city) if p)
+
+    cur_zip_city = (cleaned.get("zip_city") or "").strip()
+    if not cur_zip_city or (
+        not is_template
+        and cur_zip_city == _EXAMPLE_TEMPLATE_FIELDS["zip_city"]
+        and (zip_code, city) != ("10115", "Berlin")
+    ):
+        cleaned["zip_city"] = derived_zip_city
+
+    cur_address = (cleaned.get("address") or "").strip()
+    if not cur_address or (
+        not is_template
+        and cur_address == _EXAMPLE_TEMPLATE_FIELDS["address"]
+        and (street, zip_code, city) != ("Musterstraße 1", "10115", "Berlin")
+    ):
+        cleaned["address"] = derived_address
+
+    return cleaned
 
 
 def _encode_photo_data_uri(photo_path: Optional[str]) -> str:

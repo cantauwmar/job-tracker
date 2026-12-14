@@ -6,6 +6,27 @@
   <title>CAAT — Centralized Application Automation &amp; Tracking</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/caat_cat_pixel.svg">
   <link rel="stylesheet" href="/static/caat.css">
+  <style>
+    .btn.update-available {
+      border-color: var(--accent);
+    }
+    .btn.update-available .update-pill {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      line-height: 1;
+      padding: 3px 7px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--ink);
+      background: var(--accent);
+      color: var(--ink-on-accent);
+      margin-left: 4px;
+    }
+  </style>
   <script>(function(){try{if(localStorage.getItem('caat_theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}})();</script>
 </head>
 <body>
@@ -1057,9 +1078,12 @@
   }
 
   async function runDeadLinkCheck() {
+    const btn = document.getElementById('btnCheckLinks');
+    if (btn) btn.disabled = true;
     showToast('Prüfe Entwurf-Inserate auf tote Links...', 'success');
     try {
       const res = await fetch('/api/applications/check-links', { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.removed_count > 0) {
         showToast(`${data.removed_count} abgelaufene Inserate entfernt (${data.checked} geprüft)`, 'success');
@@ -1068,7 +1092,9 @@
       }
       setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
-      showToast(`Link-Check fehlgeschlagen: ${err}`, 'error');
+      showToast(`Link-Check fehlgeschlagen: ${err.message || err}`, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -1128,6 +1154,31 @@
           showToast('Job-Scout abgeschlossen — lade neue Stellen...', 'success');
           setTimeout(() => window.location.reload(), 1500);
         }
+      }
+    } catch (e) {}
+  }
+
+  async function restoreLiveScoutBanner() {
+    try {
+      const res = await fetch('/api/scout/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.running) {
+        const banner = document.getElementById('scoutLiveBanner');
+        const title = document.getElementById('scoutBannerTitle');
+        const reloadBtn = document.getElementById('scoutReloadBtn');
+        const stopBtn = document.getElementById('scoutStopBtn');
+        const logEl = document.getElementById('scoutLogTail');
+        if (banner) banner.style.display = 'block';
+        if (reloadBtn) reloadBtn.style.display = 'none';
+        if (stopBtn) stopBtn.style.display = 'inline-flex';
+        if (title) title.textContent = 'Job-Scout läuft...';
+        if (logEl && data.log_tail) {
+          logEl.textContent = data.log_tail;
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        if (scoutPollTimer) clearInterval(scoutPollTimer);
+        scoutPollTimer = setInterval(pollScoutStatus, 2500);
       }
     } catch (e) {}
   }
@@ -1225,12 +1276,14 @@
       if (d && d.ok && d.update_available) {
         const link = document.getElementById('btnSettingsLink');
         if (link) {
-          link.classList.add('needs-setup');
+          link.classList.add('update-available');
           link.title = `Update verfügbar (${d.remote_short}) — in Einstellungen installieren`;
-          const span = document.createElement('span');
-          span.textContent = 'Update';
-          span.style.cssText = 'font-family:var(--font-mono);font-size:10px;padding:1px 5px;border-radius:999px;background:var(--accent);color:var(--ink-on-accent);margin-left:2px;';
-          link.appendChild(span);
+          if (!link.querySelector('.update-pill')) {
+            const span = document.createElement('span');
+            span.className = 'update-pill';
+            span.textContent = 'Update';
+            link.appendChild(span);
+          }
         }
       }
     })
@@ -1347,6 +1400,7 @@
     applyFilters();
     initRevealAnimation();
     checkHeaderVersion();
+    restoreLiveScoutBanner();
   });
 </script>
 </body>

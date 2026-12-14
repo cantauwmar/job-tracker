@@ -14,9 +14,11 @@ from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 
 try:
+    from harness.llm import generate_json, has_llm_configured
     from harness.paths import get_db_path, get_env_path, get_profile_path, get_state_file
     from harness.privacy_guard import PiiVault
 except ImportError:
+    from llm import generate_json, has_llm_configured
     from paths import get_db_path, get_env_path, get_profile_path, get_state_file
     from privacy_guard import PiiVault
 
@@ -33,13 +35,36 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
 STATUS_PRIORITY = {
     "Entwurf": 0,
-    "Follow-Up": 1,
-    "Beworben": 2,
+    "Beworben": 1,
+    "Follow-Up": 2,
     "Erstgespräch": 3,
     "Tech-Interview": 4,
     "Zusage": 5,
     "Absage": 5,
 }
+
+ENUM_STATUS_MAP = {
+    "DRAFT": "Entwurf",
+    "FOLLOW_UP": "Follow-Up",
+    "APPLIED": "Beworben",
+    "FIRST_ROUND": "Erstgespräch",
+    "TECH_INTERVIEW": "Tech-Interview",
+    "OFFER": "Zusage",
+    "REJECTED": "Absage",
+}
+
+NON_TERMINAL_STATUSES = {
+    "Entwurf",
+    "Follow-Up",
+    "Beworben",
+    "Erstgespräch",
+    "Tech-Interview",
+}
+
+
+def _normalize_status(status: Optional[str]) -> str:
+    raw = (status or "").strip()
+    return ENUM_STATUS_MAP.get(raw, raw)
 
 
 class MailClassification(BaseModel):
@@ -142,9 +167,10 @@ def fetch_tracked_apps() -> List[dict]:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
-    cur.execute("SELECT id, company, position, status, notes FROM applications")
+    cur.execute("SELECT id, company, position, status, notes FROM applications ORDER BY id DESC")
     rows = [dict(r) for r in cur.fetchall()]
     conn.close()
+    rows.sort(key=lambda r: 0 if _normalize_status(r.get("status")) in NON_TERMINAL_STATUSES else 1)
     return rows
 
 
@@ -171,30 +197,69 @@ def normalize_company_tokens(company: str) -> List[str]:
     return tokens
 
 
+POSITION_SHORT_ALLOWLIST = {"ai", "ml", "bi", "qa", "it", "ui", "ux", "go"}
+POSITION_STOPWORDS = {
+    "und", "and", "for", "für", "bei", "mit", "der", "die", "das", "als",
+    "zur", "zum", "the", "von", "vollzeit", "teilzeit", "remote", "hybrid",
+}
+
+
+def normalize_position_tokens(position: str) -> List[str]:
+    tokens = []
+    for raw in re.split(r"[\s,./()&+:;|–—-]+", (position or "").lower()):
+        tok = raw.strip()
+        if not tok or tok in POSITION_STOPWORDS:
+            continue
+        if len(tok) >= 3 or tok in POSITION_SHORT_ALLOWLIST:
+            tokens.append(tok)
+    return tokens
+
+
+def _active_status_rank(status: Optional[str]) -> int:
+    norm = _normalize_status(status)
+    if norm in NON_TERMINAL_STATUSES:
+        return 2
+    if norm == "Zusage":
+        return 1
+    return 0
+
+
 def match_company_local(frm: str, subject: str, body: str, apps: List[dict]) -> Optional[dict]:
     # Bereinige "no-reply" / "noreply" bevor Firmennamen wie "Reply" geprüft werden
     clean_frm = re.sub(r"\bno-?reply\b", "", frm.lower())
-    haystack = f"{clean_frm} {subject.lower()}"
+    subj_low = subject.lower()
+    haystack = f"{clean_frm} {subj_low}"
     body_low = body[:1500].lower()
 
     best_match = None
-    best_score = 0
+    best_key = (-1, -1, -1)
     for app in apps:
         tokens = normalize_company_tokens(app["company"])
         if not tokens:
             continue
-        score = 0
+        company_score = 0
         for tok in tokens:
             # Ganze Wortgrenze prüfen, damit "reply" nicht "noreply" oder "sap" nicht "asap" matcht
             if re.search(rf"\b{re.escape(tok)}\b", haystack):
-                score += 3
+                company_score += 3
             elif body_low and re.search(rf"\b{re.escape(tok)}\b", body_low):
-                score += 1
-        if score > best_score:
-            best_score = score
+                company_score += 1
+        if company_score < 3:
+            continue
+
+        position_score = 0
+        for ptok in normalize_position_tokens(app.get("position") or ""):
+            if re.search(rf"\b{re.escape(ptok)}\b", subj_low):
+                position_score += 2
+            elif body_low and re.search(rf"\b{re.escape(ptok)}\b", body_low):
+                position_score += 1
+
+        candidate_key = (company_score, position_score, _active_status_rank(app.get("status")))
+        if candidate_key > best_key:
+            best_key = candidate_key
             best_match = app
 
-    return best_match if best_score >= 3 else None
+    return best_match
 
 
 def extract_followup_url(body: str) -> Optional[str]:
@@ -248,21 +313,24 @@ def classify_deterministic(subject: str, body: str) -> Optional[str]:
 
     if any(p in text for p in (
         "tech-interview", "technisches interview", "coding challenge", "live coding",
-        "technical interview", "case study"
+        "technical interview", "case study", "fachgespräch", "fachinterview", "probearbeiten"
     )):
         return "Tech-Interview"
 
     if any(p in text for p in (
         "vorstellungsgespräch", "kennenlerngespräch", "erstgespräch", "interview invitation",
-        "einladung zum gespräch", "terminvorschlag", "termin für ein gespräch", "videocall"
+        "einladung zum gespräch", "terminvorschlag", "termin für ein gespräch", "videocall",
+        "hospitation"
     )):
         return "Erstgespräch"
 
     if any(p in text for p in (
         "complete your application", "finish your application", "next step in your application",
         "additional questions", "fill out the form", "weitere angaben", "bewerbung vervollständigen",
-        "bewerbungsformular ausfüllen", "fragebogen ausfüllen", "nächsten schritt deiner bewerbung",
-        "zusätzliche informationen"
+        "bewerbungsformular ausfüllen", "fragebogen ausfüllen",
+        "nächsten schritt deiner bewerbung", "nächster schritt ihrer bewerbung",
+        "nächsten schritt ihrer bewerbung", "rückfragen zu ihrer bewerbung",
+        "rückfragen zu deiner bewerbung", "zusätzliche informationen"
     )):
         return "Follow-Up"
 
@@ -276,14 +344,13 @@ def classify_deterministic(subject: str, body: str) -> Optional[str]:
 
 
 def classify_with_gemini(subject: str, body: str, apps: List[dict]) -> Optional[MailClassification]:
-    api_key = _get_gemini_key()
-    if not api_key:
+    if not has_llm_configured():
         return None
-    client = genai.Client(
-        api_key=api_key,
-        http_options=HttpOptions(timeout=6000, retry_options=HttpRetryOptions(attempts=1))
+    prioritized_apps = sorted(
+        apps,
+        key=lambda a: 0 if _normalize_status(a.get("status")) in NON_TERMINAL_STATUSES else 1,
     )
-    app_list = "\n".join(f"- ID {a['id']}: {a['company']} ({a['position']}) [Aktuell: {a['status']}]" for a in apps[:80])
+    app_list = "\n".join(f"- ID {a['id']}: {a['company']} ({a['position']}) [Aktuell: {a['status']}]" for a in prioritized_apps[:80])
     prompt = f"""
 Klassifiziere diese gefilterte Bewerbungs-E-Mail für unseren Job-Tracker.
 Ordne sie einer der folgenden Bewerbungen zu und bestimme den neuen Status (falls erkennbar).
@@ -308,22 +375,18 @@ TEXTAUSZUG:
             pass
     vault = PiiVault(prof)
     safe_prompt = vault.scrub(prompt)
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        try:
-            res = client.models.generate_content(
-                model=model_name,
-                contents=safe_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": MailClassification,
-                }
-            )
-            parsed = MailClassification.model_validate_json(res.text)
-            parsed.summary = vault.unscrub(parsed.summary)
-            return parsed
-        except Exception:
-            continue
-    return None
+    try:
+        parsed = generate_json(
+            safe_prompt,
+            MailClassification,
+            tier="fast",
+            timeout=10,
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
+        parsed.summary = vault.unscrub(parsed.summary)
+        return parsed
+    except Exception:
+        return None
 
 
 def update_app_status(app_id: int, new_status: str, note: str, new_job_url: Optional[str] = None) -> bool:
@@ -337,17 +400,13 @@ def update_app_status(app_id: int, new_status: str, note: str, new_job_url: Opti
         return False
 
     current_status = row["status"]
-    # Mapping DB enum name -> German label falls nötig
-    enum_map = {
-        "DRAFT": "Entwurf", "FOLLOW_UP": "Follow-Up", "APPLIED": "Beworben", "FIRST_ROUND": "Erstgespräch",
-        "TECH_INTERVIEW": "Tech-Interview", "OFFER": "Zusage", "REJECTED": "Absage"
-    }
-    cur_label = enum_map.get(current_status, current_status)
+    cur_label = ENUM_STATUS_MAP.get(current_status, current_status)
+    clean_new_url = new_job_url.strip() if new_job_url and new_job_url.strip() else ""
 
     if new_status == cur_label:
         # Identischer Status zählt nicht als Status-Update (außer neuer Follow-Up-Link)
-        if new_job_url and new_job_url.strip() and new_job_url.strip() != (row["job_url"] or "").strip():
-            cur.execute("UPDATE applications SET job_url = ? WHERE id = ?", (new_job_url.strip(), app_id))
+        if clean_new_url and clean_new_url != (row["job_url"] or "").strip():
+            cur.execute("UPDATE applications SET job_url = ? WHERE id = ?", (clean_new_url, app_id))
             conn.commit()
             conn.close()
             return True
@@ -365,10 +424,10 @@ def update_app_status(app_id: int, new_status: str, note: str, new_job_url: Opti
     updated_notes = f"{existing_notes}\n{new_note_line}".strip() if new_note_line not in existing_notes else existing_notes
 
     # SQLAlchemy speichert Enum-Names oder Values je nach Setup — wir schreiben den sauberen Wert über die API/DB-Konvention
-    reverse_enum = {v: k for k, v in enum_map.items()}
-    db_status_val = reverse_enum.get(new_status, new_status) if current_status in enum_map else new_status
+    reverse_enum = {v: k for k, v in ENUM_STATUS_MAP.items()}
+    db_status_val = reverse_enum.get(new_status, new_status) if current_status in ENUM_STATUS_MAP else new_status
 
-    final_job_url = new_job_url.strip() if new_job_url else row["job_url"]
+    final_job_url = clean_new_url if clean_new_url else row["job_url"]
     cur.execute(
         "UPDATE applications SET status = ?, notes = ?, job_url = ? WHERE id = ?",
         (db_status_val, updated_notes, final_job_url, app_id),
@@ -482,7 +541,7 @@ def run_privacy_mail_sync(limit_per_account: int = 40) -> dict:
 
                 is_plus_addressed = bool(re.search(r"\+(jobs|bewerbung|career|apply)@", to_hdr.lower()))
                 company_hint_match = match_company_local(frm, subj, "", apps)
-                looks_like_application = bool(re.search(r"\b(bewerbung|application|interview|recruiting|talent|karriere|career|werkstudent|working student|eingangsbestätigung|absage)\b", f"{frm} {subj}".lower()))
+                looks_like_application = bool(re.search(r"\b(bewerbung|application|interview|recruiting|talent|karriere|career|werkstudent|working student|eingangsbestätigung|absage|fachgespräch|fachinterview|hospitation|probearbeiten|rückfragen)\b", f"{frm} {subj}".lower()))
 
                 if not is_plus_addressed and not (company_hint_match and looks_like_application):
                     continue
@@ -494,7 +553,7 @@ def run_privacy_mail_sync(limit_per_account: int = 40) -> dict:
                 body = bridge.extract_body(full_msg) if bridge else _extract_plain_body(full_msg)
                 matched_app_mails += 1
 
-                matched_app = company_hint_match or match_company_local(frm, subj, body, apps)
+                matched_app = match_company_local(frm, subj, body, apps) or company_hint_match
                 det_status = classify_deterministic(subj, body)
 
                 target_app_id = matched_app["id"] if matched_app else None

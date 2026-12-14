@@ -89,6 +89,47 @@ class TestMatcherAndScoring(unittest.TestCase):
         ok, reason = pre_filter_job("Werkstudent zur Unterstützung des Senior Data Teams (m/w/d)")
         self.assertTrue(ok)
 
+    def test_pre_filter_rejects_non_it_engineering_but_allows_hybrid_it_titles(self):
+        rejected_titles = [
+            "Werkstudent Verfahrenstechnik (m/w/d)",
+            "Werkstudent Elektrotechnik (m/w/d)",
+            "Werkstudent Maschinenbau / Anlagenbau (m/w/d)",
+            "Praktikum Automatisierungstechnik & Leittechnik",
+            "Werkstudent Prozessleittechnik (m/w/d)",
+            "Werkstudent Bauingenieurwesen (m/w/d)",
+            "Werkstudent Energietechnik / Versorgungstechnik",
+            "Werkstudent Mechatronik (m/w/d)",
+            "Werkstudent Anlagenbau mit Softwarekenntnissen (m/w/d)",
+            "Werkstudent Produktentwicklung Maschinenbau (m/w/d)",
+            "Werkstudent Verfahrensentwicklung Verfahrenstechnik (m/w/d)",
+            "Werkstudent Hardwareentwicklung Elektrotechnik (m/w/d)",
+        ]
+        for title in rejected_titles:
+            ok, reason = pre_filter_job(title)
+            self.assertFalse(ok, f"Expected pre-filter rejection for: {title}")
+            self.assertIsNotNone(reason)
+
+        hybrid_it_titles = [
+            "Werkstudent Softwareentwicklung Elektrotechnik (m/w/d)",
+            "Werkstudent Web-Entwicklung & Mechatronik (m/w/d)",
+            "Werkstudent Python / Automatisierungstechnik (m/w/d)",
+            "Werkstudent Informatik & Mechatronik (m/w/d)",
+            "Working Student Data Analytics Energietechnik (m/w/d)",
+            "Werkstudent Embedded Systems Elektrotechnik (m/w/d)",
+        ]
+        for title in hybrid_it_titles:
+            ok, reason = pre_filter_job(title)
+            self.assertTrue(ok, f"Expected hybrid IT title to pass pre-filter: {title} ({reason})")
+            self.assertIsNone(reason)
+
+        # Explicit target_roles opt-in still allows the matching discipline
+        ok, reason = pre_filter_job(
+            "Werkstudent Elektrotechnik (m/w/d)",
+            target_roles="Werkstudent Elektrotechnik",
+        )
+        self.assertTrue(ok)
+        self.assertIsNone(reason)
+
     def test_analyze_application_scores_and_penalizes_agencies(self):
         own = {"Python", "SQL", "FastAPI", "Linux", "Git"}
         direct = analyze_application(

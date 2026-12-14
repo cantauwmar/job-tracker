@@ -217,6 +217,20 @@ class TestPrivacyCompliance(unittest.TestCase):
         for leak in ("Jonas Lindner", "Ehrenstraße 68", "50667", "50667 Köln"):
             self.assertNotIn(leak, scrubbed_post)
 
+    def test_pii_vault_does_not_overscrub_xing_job_ids_or_future_dates(self):
+        import sys
+        if str(PROJECT_ROOT) not in sys.path:
+            sys.path.insert(0, str(PROJECT_ROOT))
+        from harness.privacy_guard import PiiVault
+
+        v = PiiVault({})
+        raw = "Link: https://www.xing.com/jobs/berlin-werkstudent-data-159583207 | Start ab 01.01.2027"
+        scrubbed = v.scrub(raw)
+        self.assertIn("159583207", scrubbed)
+        self.assertIn("01.01.2027", scrubbed)
+        self.assertNotIn("[TELEFON", scrubbed)
+        self.assertNotIn("[GEBURTSDATUM", scrubbed)
+
 
 if __name__ == "__main__":
     unittest.main()

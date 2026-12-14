@@ -17,9 +17,11 @@ from pydantic import BaseModel
 from google import genai
 from google.genai.types import HttpOptions, HttpRetryOptions
 try:
+    from harness.llm import generate_json
     from harness.paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
     from harness.privacy_guard import PiiVault
 except ImportError:
+    from llm import generate_json
     from paths import get_db_path, get_env_path, get_profile_path, get_uploads_dir, has_real_api_key, resolve_safe_user_file
     from privacy_guard import PiiVault
 
@@ -83,15 +85,58 @@ KNOWN_PROJECT_META: Dict[str, Dict[str, str]] = {}
 _PORTFOLIO_CACHE: Dict[str, object] = {"ts": 0.0, "data": []}
 
 
+def _normalize_project_entry(p: dict, idx: int = 0, username: str = "") -> Optional[dict]:
+    """Normalisiert Projekt-Einträge aus GitHub, CV-Builder (title/bullets) oder Legacy-Profilen (name/summary)."""
+    if not isinstance(p, dict):
+        return None
+    title = (p.get("name") or p.get("title") or "").strip()
+    raw_key = (p.get("key") or p.get("repo_name") or "").strip()
+    if not raw_key and not title:
+        return None
+    key = raw_key or re.sub(r"[^a-z0-9_-]+", "-", title.lower()).strip("-") or f"project-{idx + 1}"
+    bullets_raw = p.get("bullets")
+    bullets: List[str] = []
+    if isinstance(bullets_raw, list):
+        bullets = [str(b).strip() for b in bullets_raw if str(b).strip()]
+    elif isinstance(bullets_raw, str) and bullets_raw.strip():
+        bullets = [bullets_raw.strip()]
+    summary = (p.get("summary") or p.get("description") or "").strip()
+    if not summary and bullets:
+        summary = " ".join(bullets)
+    if not summary:
+        summary = title or key
+    return {
+        "key": key,
+        "name": title or key,
+        "repo_name": (p.get("repo_name") or key).strip(),
+        "tech": (p.get("tech") or p.get("stack") or "Software").strip(),
+        "year": (p.get("year") or p.get("period") or "Projekt").strip(),
+        "summary": summary,
+        "bullets": bullets,
+        "has_custom_content": bool(title and (bullets or p.get("summary") or p.get("description"))),
+        "url": (p.get("url") or (f"https://github.com/{username}/{key}" if username and raw_key else "")).strip(),
+    }
+
+
 def get_portfolio_projects(force_refresh: bool = False) -> List[dict]:
-    """Lädt automatisch alle öffentlichen Repos vom GitHub-Portfolio des Nutzers (mit 10-Min-Cache)."""
+    """Lädt Projekt-Showcases: bevorzugt explizite Profil-Projekte, sonst GitHub-Repos oder Beispiel-Fallback."""
+    profile = load_profile() or PROFILE
+    github_url = profile.get("github_url", "")
+    username = github_url.rstrip("/").split("/")[-1] if github_url else ""
+
+    if isinstance(profile.get("projects"), list) and profile["projects"]:
+        custom_projects: List[dict] = []
+        for idx, raw_p in enumerate(profile["projects"]):
+            norm = _normalize_project_entry(raw_p, idx=idx, username=username)
+            if norm:
+                custom_projects.append(norm)
+        if custom_projects:
+            return custom_projects
+
     now = time.time()
     if not force_refresh and _PORTFOLIO_CACHE["data"] and (now - float(_PORTFOLIO_CACHE["ts"]) < 600):
         return list(_PORTFOLIO_CACHE["data"])  # type: ignore
 
-    profile = load_profile() or PROFILE
-    github_url = profile.get("github_url", "")
-    username = github_url.rstrip("/").split("/")[-1] if github_url else ""
     projects: List[dict] = []
 
     if username and username != "username":
@@ -115,24 +160,12 @@ def get_portfolio_projects(force_refresh: bool = False) -> List[dict]:
                         "tech": meta.get("tech") or (repo.get("language") or "Software"),
                         "year": meta.get("year") or "GitHub",
                         "summary": desc,
+                        "bullets": [],
+                        "has_custom_content": False,
                         "url": repo.get("html_url", f"https://github.com/{username}/{name}")
                     })
         except Exception:
             pass
-
-    if not projects and isinstance(profile.get("projects"), list):
-        for p in profile["projects"]:
-            key = p.get("key", "")
-            if key:
-                projects.append({
-                    "key": key,
-                    "name": p.get("title", key),
-                    "repo_name": key,
-                    "tech": p.get("tech", "Software"),
-                    "year": p.get("year", "Projekt"),
-                    "summary": " ".join(p.get("bullets", [])) or p.get("title", key),
-                    "url": f"https://github.com/{username}/{key}" if username else ""
-                })
 
     if not projects:
         # Fallback auf bekannte Projekte
@@ -144,6 +177,8 @@ def get_portfolio_projects(force_refresh: bool = False) -> List[dict]:
                 "tech": meta["tech"],
                 "year": meta["year"],
                 "summary": meta["summary"],
+                "bullets": [],
+                "has_custom_content": False,
                 "url": f"https://github.com/{username}/{key}" if username else ""
             })
 
@@ -167,24 +202,38 @@ class TailoredApplication(BaseModel):
     research_summary: str     # Kurze Info für das Dashboard, was recherchiert wurde
 
 
+_LATEX_ESCAPE_MAP = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+    "\u02da": r"\textdegree{}",   # U+02DA ˚ (z. B. 1KOMMA5˚)
+    "\u00b0": r"\textdegree{}",   # U+00B0 °
+    "\u2122": r"\texttrademark{}",
+    "\u00ae": r"\textregistered{}",
+    "\u00a9": r"\copyright{}",
+    "\u2026": r"\dots{}",
+    "\u2022": r"\textbullet{}",
+    "\u2011": "-",
+    "\u00a0": " ",
+    "\u202f": " ",
+}
+_LATEX_ESCAPE_RE = re.compile(r"[\\&%$#_{}~^\u02da\u00b0\u2122\u00ae\u00a9\u2026\u2022\u2011\u00a0\u202f]")
+
+
 def escape_latex(text: str) -> str:
     """Escaped Sonderzeichen für LaTeX und wandelt **fett** sauber in \\textbf{fett} um."""
     if not text:
         return ""
-    replacements = [
-        ("\\", r"\textbackslash{}"),
-        ("&", r"\&"),
-        ("%", r"\%"),
-        ("$", r"\$"),
-        ("#", r"\#"),
-        ("_", r"\_"),
-        ("{", r"\{"),
-        ("}", r"\}"),
-        ("~", r"\textasciitilde{}"),
-        ("^", r"\textasciicircum{}"),
-    ]
-    for old, new in replacements:
-        text = text.replace(old, new)
+    # Altlasten wie bereits im Profil gespeichertes `\&` zuerst normalisieren, um Doppel-Escaping (`\textbackslash{}\&`) zu verhindern
+    text = re.sub(r"\\([&%$#_])", r"\1", text)
+    text = _LATEX_ESCAPE_RE.sub(lambda m: _LATEX_ESCAPE_MAP[m.group(0)], text)
     # Markdown **bold** -> LaTeX \textbf{bold}
     text = re.sub(r"\*\*(.+?)\*\*", r"\\textbf{\1}", text)
     return text.strip()
@@ -294,31 +343,66 @@ def generate_tailored_content(
                 continue
             chosen.append(p)
 
-    enabled_projects = [f"{p['key']} — {p['name']} ({p['summary']})" for p in chosen]
-    project_keys_str = ", ".join(f'"{p["key"]}"' for p in chosen)
+    enabled_projects = [
+        f"{p.get('key', '')} — {p.get('name') or p.get('title') or p.get('key', '')} ({p.get('summary') or ''})"
+        for p in chosen
+    ]
+    project_keys_str = ", ".join(f'"{p.get("key", "")}"' for p in chosen if p.get("key"))
+
+    from harness.cv_builder import _normalize_education_list, _normalize_experience_list, get_profile_preset
 
     profile = load_profile() or PROFILE
-    projects_summary = ", ".join(p["name"] for p in chosen[:3]) or "Portfolio-Projekte"
-    degree_info = profile.get("degree", "Studium")
-    uni_info = profile.get("university", "Universität")
-    avail_info = profile.get("availability", "")
-    internship_info = profile.get("internship", "Praktische IT-Erfahrung")
-    languages_info = profile.get("languages", "Deutsch, Englisch")
+    preset = get_profile_preset(profile)
+    preset_label = preset.get("label", "Allgemein")
+    projects_heading = preset["headings"]["projects"]
+    focus_label = preset["skill_labels"]["focus"]
+
+    projects_summary = ", ".join((p.get("name") or p.get("title") or p.get("key", "")) for p in chosen[:3]) or "relevante Fachkenntnisse & Arbeitsproben"
+    enabled_projects_block = "\n  ".join("- " + p for p in enabled_projects) if enabled_projects else "- Keine separaten Projekte hinterlegt"
+
+    edu_items = _normalize_education_list(profile)
+    degree_info = (profile.get("degree") or (edu_items[0].get("title", "") if edu_items else "") or "").strip()
+    uni_info = (profile.get("university") or (edu_items[0].get("institution", "") if edu_items else "") or "").strip()
+    avail_info = (profile.get("availability") or "").strip()
+    city_info = (profile.get("city") or "").strip()
+    languages_info = (profile.get("languages") or "Deutsch, Englisch").strip()
+
+    exp_items = _normalize_experience_list(profile)
+    exp_parts: List[str] = []
+    for item in exp_items[:3]:
+        role = item.get("role", "")
+        org = item.get("organization", "")
+        if role and org:
+            exp_parts.append(f"{role} ({org})")
+        elif role or org:
+            exp_parts.append(role or org)
+    experience_info = ", ".join(exp_parts) if exp_parts else ((profile.get("internship") or "").strip() or "relevante Praxiserfahrung")
+
+    qual_parts = [x for x in (degree_info, uni_info) if x]
+    qual_summary = " / ".join(qual_parts) if qual_parts else experience_info
+    if avail_info:
+        qual_summary = f"{qual_summary}, {avail_info}" if qual_summary else avail_info
+
+    location_display = app_data.get("location") or city_info or "Nicht angegeben"
+    city_fallback = city_info or app_data.get("location") or "Standort des Unternehmens"
+    bio_text = (profile.get("prompt_bio") or profile.get("study_focus") or profile.get("summary") or "").strip()
 
     prompt = f"""
-Du bist ein erstklassiger deutscher Tech-Karriereberater und Bewerbungs-Texter.
+Du bist ein erstklassiger deutscher Karriereberater (Branche: {preset_label}) und Bewerbungs-Texter.
 Erstelle ein maßgeschneidertes, authentisches, überzeugendes deutsches Anschreiben und CV-Akzente für:
 
 KANDIDAT:
 - Name: {profile.get('name', 'Kandidat')}
-- Profil & Hintergrund: {profile.get('prompt_bio', profile.get('study_focus', ''))}
-- GitHub-Showcases (nur diese existieren wirklich, erfinde KEINE anderen Projekte oder Berufserfahrungen!):
-  {chr(10).join('- ' + p for p in enabled_projects)}
+- Profil & Hintergrund: {bio_text}
+- Qualifikation / Schwerpunkt: {qual_summary}
+- Bisherige Erfahrung: {experience_info}
+- {projects_heading} (nur diese existieren wirklich, erfinde KEINE anderen Projekte oder Berufserfahrungen!):
+  {enabled_projects_block}
 
 ZIELSTELLE:
 - Unternehmen: {app_data['company']}
 - Position: {app_data['position']}
-- Standort: {app_data.get('location') or profile.get('city', 'Berlin')}
+- Standort: {location_display}
 - Kontakt im Tracker: {app_data.get('contact') or 'Nicht bekannt'}
 - Notizen im Tracker: {app_data.get('notes') or 'Keine'}
 
@@ -330,66 +414,45 @@ FIRMEN-WEB-RECHERCHE:
 
 REGELN FÜR DEN OUTPUT (JSON):
 1. Schreibe KEINE LaTeX-Befehle (wie \\textbf oder \\&). Nutze reinen deutschen Fließtext. Du darfst bis zu 3 wichtige Begriffe pro Absatz mit **fett** markieren.
-2. Vermeide hohle KI-Floskeln ("mit großem Interesse habe ich gelesen", "als hochmotivierter Student brenne ich darauf", "dynamisches Team"). Schreibe direkt, präzise, technisch fundiert und auf Augenhöhe.
-3. Deutsche Rechtschreibung nach der Anrede: Beginne paragraph_1_hook kleingeschrieben (z. B. "als Informatik-Student..."), sofern das erste Wort kein Substantiv ist!
-4. Nenne die Projekte im Fließtext mit ihren klaren, professionellen Namen (z. B. {projects_summary}) statt mit technischen Code-Slugs wie "job_tracker" oder "ml_auditor".
-5. paragraph_1_hook (3-4 Sätze): Steige direkt mit deinem Studium ({degree_info} an der {uni_info}, {avail_info}) ein und schlage eine konkrete, glaubwürdige Brücke zum Produkt/Technik-Fokus des Unternehmens (nutze Erkenntnisse aus der Firmen-Web-Recherche, falls vorhanden!).
-6. paragraph_2_tech (4-5 Sätze): Verbinde die konkreten Anforderungen der Stelle mit deinen passenden echten Projekten ({projects_summary}).
-7. paragraph_3_experience (3-4 Sätze): Betone relevante praktische Erfahrungen ({internship_info}) sowie deine Sprachkenntnisse ({languages_info}).
-8. paragraph_4_closing (2 Sätze): Souveräner Abschluss (ab sofort verfügbar, Freude auf ein persönliches Gespräch).
-9. recipient_city_line: Falls eine echte Straße/PLZ im Inserat steht, nutze sie; sonst einfach "{profile.get('city', 'Berlin')}" (niemals "Musterstraße" erfinden!).
+2. Vermeide hohle KI-Floskeln ("mit großem Interesse habe ich gelesen", "als hochmotivierte Person brenne ich darauf", "dynamisches Team"). Schreibe direkt, präzise, fachlich fundiert und auf Augenhöhe.
+3. Deutsche Rechtschreibung nach der Anrede: Beginne paragraph_1_hook kleingeschrieben (z. B. "mit meiner Erfahrung in..." oder "vielen Dank für..."), sofern das erste Wort kein Substantiv ist!
+4. Nenne eventuelle Projekte im Fließtext mit ihren klaren, professionellen Namen (z. B. {projects_summary}) statt mit technischen Code-Slugs wie "job_tracker" oder "ml_auditor".
+5. paragraph_1_hook (3-4 Sätze): Steige direkt mit deinem passenden Hintergrund ({qual_summary}) ein und schlage eine konkrete, glaubwürdige Brücke zum Aufgabenbereich und Fokus des Unternehmens (nutze Erkenntnisse aus der Firmen-Web-Recherche, falls vorhanden!).
+6. paragraph_2_tech (4-5 Sätze): Verbinde die konkreten Anforderungen der Stelle mit deinen passenden Fachkenntnissen, Arbeitsproben bzw. Projekten ({projects_summary}).
+7. paragraph_3_experience (3-4 Sätze): Betone relevante praktische Erfahrungen ({experience_info}) sowie deine Sprachkenntnisse ({languages_info}).
+8. paragraph_4_closing (2 Sätze): Souveräner Abschluss ({avail_info or 'Verfügbarkeit / Einstiegstermin'}, Freude auf ein persönliches Gespräch).
+9. recipient_city_line: Falls eine echte Straße/PLZ im Inserat steht, nutze sie; sonst einfach "{city_fallback}" (niemals "Musterstraße" erfinden!).
 10. project_order: Sortiere die ausgewählten Projekt-Keys [{project_keys_str}] so, dass das für DIESE Stelle relevanteste Projekt an Position 1 steht.
-11. cv_focus_line: Passe die Liste für "Konzepte & Methoden" im CV (max. 75 Zeichen) leicht an die Zielstelle an (z. B. Fokus auf REST-APIs/Backend oder Data/ML oder Linux/Systeme), bleibe aber 100% bei deinen wahren Kenntnissen.
+11. cv_focus_line: Passe die Liste für "{focus_label}" im CV (max. 75 Zeichen) leicht an die Zielstelle an, bleibe aber 100% bei deinen wahren Kenntnissen.
 12. research_summary: 1 kurzer deutscher Satz, welche Schwerpunkte/Web-Erkenntnisse ins Tailoring eingeflossen sind.
 """
 
     vault = PiiVault(profile)
     safe_prompt = vault.scrub(prompt)
 
-    api_keys = _get_api_keys()
-    if not api_keys:
-        raise RuntimeError("Kein GEMINI_API_KEY oder GEMINI_PRO_API_KEY konfiguriert (siehe /settings).")
-
-    last_err = None
-    for idx, api_key in enumerate(api_keys):
-        key_client = genai.Client(
-            api_key=api_key,
-            http_options=HttpOptions(
-                timeout=15000,
-                retry_options=HttpRetryOptions(attempts=1)
-            )
-        )
-        for model_name in TAILOR_MODELS:
-            try:
-                res = key_client.models.generate_content(
-                    model=model_name,
-                    contents=safe_prompt,
-                    config={
-                        "response_mime_type": "application/json",
-                        "response_schema": TailoredApplication,
-                        "temperature": 0.4,
-                    }
-                )
-                parsed = TailoredApplication.model_validate_json(res.text)
-                for field_name in (
-                    "recipient_company", "recipient_contact", "recipient_city_line",
-                    "subject", "salutation", "paragraph_1_hook", "paragraph_2_tech",
-                    "paragraph_3_experience", "paragraph_4_closing", "cv_focus_line",
-                    "research_summary",
-                ):
-                    setattr(parsed, field_name, vault.unscrub(getattr(parsed, field_name)))
-                return parsed
-            except Exception as e:
-                last_err = e
-                print(f"[Tailor] Key#{idx+1} / {model_name} fehlgeschlagen ({e}), versuche nächstes...", file=sys.stderr)
-                continue
-        time.sleep(1)
-
-    raise RuntimeError(f"Alle Gemini-Modelle fehlgeschlagen. Letzter Fehler: {last_err}")
+    parsed = generate_json(
+        safe_prompt,
+        TailoredApplication,
+        tier="pro",
+        temperature=0.4,
+        timeout=25,
+        models=TAILOR_MODELS,
+    )
+    for field_name in (
+        "recipient_company", "recipient_contact", "recipient_city_line",
+        "subject", "salutation", "paragraph_1_hook", "paragraph_2_tech",
+        "paragraph_3_experience", "paragraph_4_closing", "cv_focus_line",
+        "research_summary",
+    ):
+        setattr(parsed, field_name, vault.unscrub(getattr(parsed, field_name)))
+    return parsed
 
 
 def render_cover_letter_tex(data: TailoredApplication) -> str:
+    from harness.cv_builder import get_profile_preset
+
     profile = load_profile() or PROFILE
+    preset = get_profile_preset(profile)
     company_tex = escape_latex(data.recipient_company)
     contact_tex = escape_latex(data.recipient_contact)
     city_tex = escape_latex(data.recipient_city_line)
@@ -401,15 +464,19 @@ def render_cover_letter_tex(data: TailoredApplication) -> str:
     p3 = escape_latex(data.paragraph_3_experience)
     p4 = escape_latex(data.paragraph_4_closing)
 
-    name_tex = escape_latex(profile.get("name", ""))
+    name_tex = escape_latex(profile.get("name") or f"{profile.get('first_name', '')} {profile.get('last_name', '')}".strip())
     street_tex = escape_latex(profile.get("street", ""))
-    zip_city_tex = escape_latex(profile.get("zip_city", ""))
+    zip_city_tex = escape_latex(profile.get("zip_city") or f"{profile.get('zip', '')} {profile.get('city', '')}".strip())
     phone_tex = escape_latex(profile.get("phone", ""))
     email_raw = profile.get("email") or profile.get("apply_email", "")
     email_tex = escape_latex(email_raw)
-    github_raw = profile.get("github_url", "")
-    github_disp_tex = escape_latex(profile.get("github_display", github_raw))
-    sender_city_tex = escape_latex(profile.get("city", "Berlin"))
+    github_raw = (profile.get("github_url") or "").strip()
+    github_disp_tex = escape_latex(profile.get("github_display") or github_raw)
+    github_line = ""
+    if github_raw and preset.get("show_github"):
+        github_line = rf"\\" + "\n" + rf"GitHub: \href{{{github_raw}}}{{{github_disp_tex}}}"
+    sender_city_tex = escape_latex((profile.get("city") or "").strip())
+    date_line_tex = rf"{sender_city_tex}, den \today" if sender_city_tex else r"\today"
 
     return rf"""\documentclass[11pt,a4paper]{{article}}
 
@@ -440,8 +507,7 @@ def render_cover_letter_tex(data: TailoredApplication) -> str:
 % --- ABSENDER HEADER ---
 {{\bfseries\large\color{{primary}} {name_tex}}}\\[2pt]
 {street_tex} $\cdot$ {zip_city_tex}\\
-Tel.: {phone_tex} $\cdot$ E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}\\
-GitHub: \href{{{github_raw}}}{{{github_disp_tex}}}
+Tel.: {phone_tex} $\cdot$ E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}{github_line}
 
 \vspace{{10pt}}
 {{\color{{grayline}}\rule{{\textwidth}}{{0.6pt}}}}
@@ -456,7 +522,7 @@ GitHub: \href{{{github_raw}}}{{{github_disp_tex}}}
 \hfill
 \begin{{minipage}}[t]{{0.4\textwidth}}
     \raggedleft
-    {sender_city_tex}, den \today
+    {date_line_tex}
 \end{{minipage}}
 
 \vspace{{18pt}}
@@ -487,22 +553,22 @@ Mit freundlichen Grüßen,\\[24pt]
 
 
 PROJECT_BLOCKS = {
-    "job-tracker": r"""\textbf{Werkstudent Job- \& Pipeline-Tracker} $\mid$ \textit{FastAPI, SQLite, SQLAlchemy, Pydantic, REST API} \hfill \textbf{2026}\\
+    "job-tracker": r"""\textbf{Werkstudent Job- \& Pipeline-Tracker} $\mid$ \textit{FastAPI, SQLite, SQLAlchemy, Pydantic, REST API} \hfill \textbf{2026}
 \begin{cvitems}
     \item Konzeption und Fullstack-Implementierung einer schlanken Webanwendung zur Verwaltung und statistischen Auswertung von Bewerbungsprozessen (Conversion Rates, Gehaltsmetriken).
     \item Modulare Backend-Architektur mit FastAPI, Pydantic-Schemas und SQLite-Persistenz via SQLAlchemy ORM sowie interaktivem Dashboard.
 \end{cvitems}""",
-    "ml-fairness-auditor": r"""\textbf{ML Fairness Auditing Framework} $\mid$ \textit{Python, NumPy, Pandas, Pytest, Clean Code} \hfill \textbf{Studienprojekt}\\
+    "ml-fairness-auditor": r"""\textbf{ML Fairness Auditing Framework} $\mid$ \textit{Python, NumPy, Pandas, Pytest, Clean Code} \hfill \textbf{Studienprojekt}
 \begin{cvitems}
-    \item Implementierung eines modularen Auditing-Systems zur Messung algorithmischer Fairness auf US-Census-Einkommensdaten (ACS Income).
+    \item Implementierung eines modularen Auditing-Systems zur Messung algorithmischer Fairness auf US-Census-Einkommens\-daten (ACS Income).
     \item Eigenhändige mathematische Umsetzung zentraler Group-Fairness-Metriken (Disparate Impact, Equalized Odds) \textbf{from scratch} ohne Fremdbibliotheken inklusive Test-Suite.
 \end{cvitems}""",
-    "virtual-filesystem-schedulers": r"""\textbf{Virtuelles Dateisystem \& CPU-Scheduling-Suite} $\mid$ \textit{C, POSIX, Linux, Makefile} \hfill \textbf{Studienprojekt}\\
+    "virtual-filesystem-schedulers": r"""\textbf{Virtuelles Dateisystem \& CPU-Scheduling-Suite} $\mid$ \textit{C, POSIX, Linux, Makefile} \hfill \textbf{Studienprojekt}
 \begin{cvitems}
     \item Entwicklung eines dateibasierten In-Memory-Dateisystems mit Verzeichnisverwaltung und Block-Allokation in C.
     \item Implementierung klassischer CPU-Scheduling-Algorithmen (Round Robin, FCFS, Shortest Remaining Time First, Multilevel Feedback Queue).
 \end{cvitems}""",
-    "ubongo-online": r"""\textbf{Polyomino Online Duel (Web \& Android App)} $\mid$ \textit{JavaScript, WebRTC P2P, HTML5/CSS3, Capacitor} \hfill \textbf{2026}\\
+    "ubongo-online": r"""\textbf{Polyomino Online Duel (Web \& Android App)} $\mid$ \textit{JavaScript, WebRTC P2P, HTML5/CSS3, Capacitor} \hfill \textbf{2026}
 \begin{cvitems}
     \item Entwicklung einer plattformübergreifenden Multiplayer-Puzzle-App (Ubongo-inspiriertes Fan-Projekt) als PWA und Android-APK.
     \item Implementierung eines deterministischen Seed-Generators sowie einer serverlosen Echtzeit-Direktverbindung über WebRTC DataChannels.
@@ -518,18 +584,26 @@ PROJECT_ALIASES = {
 
 def build_project_block(key: str, all_projects: List[dict]) -> str:
     canonical = PROJECT_ALIASES.get(key, key)
+    for p in all_projects:
+        p_key = p.get("key") or p.get("repo_name") or ""
+        p_canonical = PROJECT_ALIASES.get(p_key, p_key)
+        if p_key in (key, canonical) or p_canonical == canonical:
+            # Benutzerdefinierte Projekte aus dem Profil niemals mit hardcoded PROJECT_BLOCKS überschreiben
+            if p.get("has_custom_content") or canonical not in PROJECT_BLOCKS:
+                title_tex = escape_latex(p.get("name") or p.get("title") or p_key)
+                tech_tex = escape_latex(p.get("tech") or "Software")
+                year_tex = escape_latex(p.get("year") or "Projekt")
+                bullets = p.get("bullets") or []
+                if isinstance(bullets, list) and bullets:
+                    items_tex = "\n".join(f"    \\item {escape_latex(str(b))}" for b in bullets if str(b).strip())
+                else:
+                    items_tex = f"    \\item {escape_latex(p.get('summary') or title_tex)}"
+                return rf"""\textbf{{{title_tex}}} $\mid$ \textit{{{tech_tex}}} \hfill \textbf{{{year_tex}}}
+\begin{{cvitems}}
+{items_tex}
+\end{{cvitems}}"""
     if canonical in PROJECT_BLOCKS:
         return PROJECT_BLOCKS[canonical]
-    for p in all_projects:
-        if p["key"] == canonical:
-            title_tex = escape_latex(p["name"])
-            tech_tex = escape_latex(p["tech"])
-            year_tex = escape_latex(p["year"])
-            summary_tex = escape_latex(p["summary"])
-            return rf"""\textbf{{{title_tex}}} $\mid$ \textit{{{tech_tex}}} \hfill \textbf{{{year_tex}}}\\
-\begin{{cvitems}}
-    \item {summary_tex}
-\end{{cvitems}}"""
     return ""
 
 
@@ -562,12 +636,12 @@ def _build_experience_tex(profile: dict) -> str:
         meta_right = " · ".join(x for x in (item["location"], item["period"]) if x)
         org_part = rf" $\mid$ \textit{{{org}}}" if org else ""
         right_part = rf" \hfill \textbf{{{escape_latex(meta_right)}}}" if meta_right else ""
-        header = rf"\textbf{{{role}}}{org_part}{right_part}\\"
+        header = rf"\textbf{{{role}}}{org_part}{right_part}"
         bullets = "".join(f"\n    \\item {escape_latex(b)}" for b in item["bullets"])
         if bullets:
             blocks.append(f"{header}\n\\begin{{cvitems}}{bullets}\n\\end{{cvitems}}")
         else:
-            blocks.append(f"{header}[2pt]")
+            blocks.append(f"{header}\\\\[2pt]")
     return "\n\n".join(blocks)
 
 
@@ -592,10 +666,10 @@ def render_cv_tex(
     photo_filename: Optional[str] = None,
     profile_override: Optional[dict] = None,
 ) -> str:
-    from harness.cv_builder import get_preset
+    from harness.cv_builder import get_profile_preset
 
     profile = profile_override if profile_override is not None else (load_profile() or PROFILE)
-    preset = get_preset(profile.get("cv_preset"))
+    preset = get_profile_preset(profile)
     headings = preset["headings"]
     skill_labels = preset["skill_labels"]
 
@@ -603,33 +677,37 @@ def render_cv_tex(
     raw_projects = profile.get("projects")
     if isinstance(raw_projects, list) and raw_projects:
         all_projects = []
-        for idx, p in enumerate(raw_projects, 1):
-            if not isinstance(p, dict) or not p.get("title"):
-                continue
-            bullets = p.get("bullets") or []
-            if isinstance(bullets, str):
-                bullets = [b.strip() for b in bullets.splitlines() if b.strip()]
-            all_projects.append({
-                "key": p.get("key") or f"proj_{idx}",
-                "title": p.get("title", ""),
-                "tech": p.get("tech", ""),
-                "year": p.get("year", ""),
-                "bullets": bullets,
-            })
+        for idx, p in enumerate(raw_projects):
+            norm = _normalize_project_entry(p, idx=idx)
+            if norm:
+                all_projects.append(norm)
     elif profile_override is None:
         all_projects = get_portfolio_projects()
     else:
         all_projects = []
 
     available_keys = [p["key"] for p in all_projects]
+    canon_to_actual = {PROJECT_ALIASES.get(k, k): k for k in available_keys}
     if selected_projects:
-        allowed = [PROJECT_ALIASES.get(k, k) for k in selected_projects]
-        valid_keys = [k for k in allowed if k in available_keys] or available_keys
+        valid_keys: List[str] = []
+        for k in selected_projects:
+            if k in available_keys and k not in valid_keys:
+                valid_keys.append(k)
+            else:
+                mapped = canon_to_actual.get(PROJECT_ALIASES.get(k, k))
+                if mapped and mapped not in valid_keys:
+                    valid_keys.append(mapped)
+        if not valid_keys:
+            valid_keys = available_keys
     else:
         valid_keys = available_keys
 
     proj_order = data.project_order if data is not None else []
-    order = [PROJECT_ALIASES.get(k, k) for k in proj_order if PROJECT_ALIASES.get(k, k) in valid_keys]
+    order: List[str] = []
+    for k in proj_order:
+        actual = k if k in valid_keys else canon_to_actual.get(PROJECT_ALIASES.get(k, k))
+        if actual and actual in valid_keys and actual not in order:
+            order.append(actual)
     for k in valid_keys:
         if k not in order:
             order.append(k)
@@ -657,25 +735,30 @@ def render_cv_tex(
     drivers_tex = escape_latex(profile.get("drivers_license", ""))
 
     contact_top = r" $\cdot$ ".join(x for x in (addr_tex, phone_tex) if x)
-    contact_links: List[str] = []
+    contact_mid: List[str] = []
     if email_raw:
-        contact_links.append(rf"E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}")
+        contact_mid.append(rf"\mbox{{E-Mail:~\href{{mailto:{email_raw}}}{{{email_tex}}}}}")
+    if drivers_tex:
+        contact_mid.append(rf"\mbox{{Mobilität:~{drivers_tex}}}")
+
+    contact_web: List[str] = []
     if portfolio_raw:
         disp = escape_latex(profile.get("portfolio_display") or portfolio_raw)
-        contact_links.append(rf"Profil: \href{{{portfolio_raw}}}{{{disp}}}")
+        contact_web.append(rf"\mbox{{Profil:~\href{{{portfolio_raw}}}{{{disp}}}}}")
     if github_raw and (preset.get("show_github") or not portfolio_raw):
-        contact_links.append(rf"GitHub: \href{{{github_raw}}}{{{escape_latex(github_raw)}}}")
-    if drivers_tex:
-        contact_links.append(rf"Mobilität: {drivers_tex}")
+        contact_web.append(rf"\mbox{{GitHub:~\href{{{github_raw}}}{{{escape_latex(github_raw)}}}}}")
 
     contact_lines = []
     if contact_top:
         contact_lines.append(contact_top)
-    if contact_links:
-        contact_lines.append(r" $\cdot$ ".join(contact_links))
-    contact_block = r"\\".join(contact_lines)
+    if contact_mid:
+        contact_lines.append(r" $\cdot$ ".join(contact_mid))
+    if contact_web:
+        contact_lines.append(r" $\cdot$ ".join(contact_web))
+    contact_block = r"\\[2pt]".join(contact_lines)
 
-    header_body = rf"""    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
+    header_body = rf"""    \raggedright
+    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
     {subtitle_line}
     \small
     {contact_block}"""
@@ -771,7 +854,7 @@ def render_cv_tex(
 
 \newenvironment{{cvitems}}{{%
   \begin{{list}}{{\labelitemi}}{{%
-    \setlength{{\topsep}}{{1pt}}%
+    \setlength{{\topsep}}{{2pt}}%
     \setlength{{\partopsep}}{{0pt}}%
     \setlength{{\itemsep}}{{1.2pt}}%
     \setlength{{\parsep}}{{0pt}}%
@@ -779,7 +862,7 @@ def render_cv_tex(
   }}%
 }}{{%
   \end{{list}}%
-  \vspace{{1pt}}%
+  \vspace{{6pt}}%
 }}
 
 \begin{{document}}
@@ -885,7 +968,17 @@ def tailor_application(
         cv_pdf = os.path.join(out_dir, f"{cv_name}.pdf")
         if os.path.abspath(custom_cv_src) != os.path.abspath(cv_pdf):
             shutil.copy2(custom_cv_src, cv_pdf)
-        cover_pdf = compile_latex(cover_tex_path, out_dir) if pdflatex_ok else None
+        if pdflatex_ok:
+            cover_pdf = compile_latex(cover_tex_path, out_dir)
+        else:
+            from harness.pdf_fallback import render_cover_letter_pdf
+            cover_pdf = render_cover_letter_pdf(
+                PROFILE,
+                app_data.get("company", ""),
+                app_data.get("position", ""),
+                plain_cover,
+                os.path.join(out_dir, f"{cover_name}.pdf"),
+            )
         return {
             "status": "ok",
             "mode": "hybrid",
@@ -903,13 +996,35 @@ def tailor_application(
         }
 
     if not pdflatex_ok:
-        raise RuntimeError(
-            "pdflatex ist lokal nicht installiert. Lösung: Lade in /settings einen eigenen Lebenslauf (PDF) für den Hybrid-Modus hoch, nutze Docker Compose oder installiere TeX Live."
+        from harness.pdf_fallback import render_cover_letter_pdf, render_profile_cv_pdf
+        cover_pdf = render_cover_letter_pdf(
+            PROFILE,
+            app_data.get("company", ""),
+            app_data.get("position", ""),
+            plain_cover,
+            os.path.join(out_dir, f"{cover_name}.pdf"),
         )
+        cv_pdf = render_profile_cv_pdf(PROFILE, os.path.join(out_dir, f"{cv_name}.pdf"))
+        return {
+            "status": "ok",
+            "mode": "pdf_fallback",
+            "pdflatex_missing": True,
+            "app_id": app_id,
+            "company": app_data["company"],
+            "folder": folder_name,
+            "cover_letter_pdf": cover_pdf,
+            "cv_pdf": cv_pdf,
+            "cover_letter_url": f"/output/{folder_name}/{cover_name}.pdf",
+            "cover_letter_text": plain_cover,
+            "cv_url": f"/output/{folder_name}/{cv_name}.pdf",
+            "research_summary": tailored.research_summary,
+            "project_order": tailored.project_order,
+        }
 
+    cv_tex_content = render_cv_tex(tailored, selected_projects=selected_projects, photo_filename=photo_filename)
     cv_tex_path = os.path.join(out_dir, f"{cv_name}.tex")
     with open(cv_tex_path, "w", encoding="utf-8") as f:
-        f.write(render_cv_tex(tailored, selected_projects=selected_projects, photo_filename=photo_filename))
+        f.write(cv_tex_content)
 
     cover_pdf = compile_latex(cover_tex_path, out_dir)
     cv_pdf = compile_latex(cv_tex_path, out_dir)

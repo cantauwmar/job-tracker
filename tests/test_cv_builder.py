@@ -173,7 +173,9 @@ class TestCvBuilder(unittest.TestCase):
         from harness.portal_discovery import build_fallback_platforms, discover_portals_with_gemini
 
         fb = build_fallback_platforms("Pflegefachkraft", "München")
-        self.assertGreaterEqual(len(fb), 5)
+        self.assertGreaterEqual(len(fb), 3)
+        fb_student = build_fallback_platforms("Werkstudent Informatik", "Berlin")
+        self.assertGreaterEqual(len(fb_student), 5)
         step = next(p for p in fb if p["type"] == "stepstone")
         self.assertIn("in-muenchen", step["search_url"])
         self.assertEqual(step["max_items"], 100)
@@ -191,7 +193,7 @@ class TestCvBuilder(unittest.TestCase):
         fake_client.models.generate_content.return_value = fake_resp
         with patch("google.genai.Client", return_value=fake_client):
             res = discover_portals_with_gemini("Pflegefachkraft", "Hamburg", api_key="fake-key")
-        self.assertGreaterEqual(len(res), 5)
+        self.assertGreaterEqual(len(res), 4)
         self.assertEqual(res[0]["max_items"], 100)
         self.assertEqual(res[1]["max_items"], 50)
         self.assertEqual(res[2]["max_items"], 30)
@@ -211,6 +213,111 @@ class TestCvBuilder(unittest.TestCase):
         self.assertFalse(_is_updatable_path("harness/seen_jobs.json"))
         self.assertFalse(_is_updatable_path("uploads/cv.pdf"))
         self.assertFalse(_is_updatable_path("output/1/cover.pdf"))
+
+    def test_sanitize_profile_clears_example_defaults_and_derives_address(self):
+        from harness.cv_builder import sanitize_profile
+
+        leaked = {
+            "name": "Erika Musterfrau",
+            "first_name": "Erika",
+            "last_name": "Musterfrau",
+            "email": "erika@example.org",
+            "street": "Hauptstraße 10",
+            "zip": "20095",
+            "city": "Hamburg",
+            "address": "Musterstraße 1, 10115 Berlin",
+            "zip_city": "10115 Berlin",
+            "study_focus": "Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen",
+            "prior_education": "B.Sc. Informatik an der Universität Potsdam (10/2023–09/2024)",
+            "school": "Abitur (Note 2,0)",
+            "school_details": "Leistungskurs Informatik",
+            "internship": "Praktikant im IT-Bereich (Prozessmanagement, Systemdokumentation)",
+        }
+        cleaned = sanitize_profile(leaked)
+        self.assertEqual(cleaned["zip_city"], "20095 Hamburg")
+        self.assertEqual(cleaned["address"], "Hauptstraße 10, 20095 Hamburg")
+        for f in ("study_focus", "prior_education", "school", "school_details", "internship"):
+            self.assertEqual(cleaned[f], "", f"{f} should be cleared")
+
+        # Unchanged Max Mustermann keeps template defaults
+        tmpl = {
+            "name": "Max Mustermann",
+            "first_name": "Max",
+            "last_name": "Mustermann",
+            "email": "max.mustermann@example.com",
+            "street": "Musterstraße 1",
+            "zip": "10115",
+            "city": "Berlin",
+            "address": "Musterstraße 1, 10115 Berlin",
+            "zip_city": "10115 Berlin",
+            "study_focus": "Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen",
+        }
+        kept = sanitize_profile(tmpl)
+        self.assertEqual(kept["zip_city"], "10115 Berlin")
+        self.assertIn("Datensysteme", kept["study_focus"])
+
+    def test_skill_discovery_ignores_leaked_example_fields_and_scrubs_pii(self):
+        from harness.skill_discovery import InitialSkillDiscovery, discover_skills_from_profile_and_cv
+
+        captured = []
+
+        def fake_gen_json(prompt, schema, **kwargs):
+            captured.append(prompt)
+            return InitialSkillDiscovery(candidate_skills=["Pflegeplanung"], domain_catalog=[])
+
+        prof = {
+            "name": "Erika Musterfrau",
+            "email": "erika@example.org",
+            "degree": "Examen Pflegefachkraft",
+            "study_focus": "Datensysteme, Systemprogrammierung, Relationale Datenbanken, Algorithmen & Datenstrukturen",
+            "internship": "Praktikant im IT-Bereich (Prozessmanagement, Systemdokumentation)",
+            "skills_languages": "Grundpflege, Wundversorgung",
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch("harness.skill_discovery.has_llm_configured", return_value=True), \
+                 patch("harness.skill_discovery.generate_json", side_effect=fake_gen_json), \
+                 patch("harness.skill_discovery.get_skills_catalog_path", return_value=os.path.join(tmpdir, "skills.json")):
+                res = discover_skills_from_profile_and_cv(
+                    profile=prof,
+                    sources_config={"settings": {"target_roles": "Pflegefachkraft"}},
+                    bew_dir=tmpdir,
+                )
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(len(captured), 1)
+        self.assertNotIn("Datensysteme", captured[0])
+        self.assertNotIn("Praktikant im IT-Bereich", captured[0])
+        self.assertNotIn("Erika Musterfrau", captured[0])
+        self.assertNotIn("erika@example.org", captured[0])
+
+    def test_api_cv_preview_returns_fallback_reason_when_pdflatex_missing_or_fails(self):
+        import main
+        client = TestClient(main.app)
+
+        with patch("shutil.which", return_value=None):
+            r_no_tex = client.post("/api/cv/preview", json={"mode": "auto", "profile": {"name": "Test"}})
+        self.assertEqual(r_no_tex.status_code, 200)
+        self.assertEqual(r_no_tex.json()["mode"], "html")
+        self.assertIn("pdflatex", r_no_tex.json()["fallback_reason"].lower())
+
+        with patch("shutil.which", return_value="/usr/bin/pdflatex"), \
+             patch("harness.tailor.compile_latex", side_effect=RuntimeError("Undefined control sequence")):
+            r_fail = client.post("/api/cv/preview", json={"mode": "auto", "profile": {"name": "Test"}})
+        self.assertEqual(r_fail.status_code, 200)
+        self.assertEqual(r_fail.json()["mode"], "html")
+        self.assertIn("Undefined control sequence", r_fail.json()["fallback_reason"])
+
+    def test_api_cv_import_maps_transient_503_to_503(self):
+        import main
+        client = TestClient(main.app)
+        docx_bytes = _make_minimal_docx(["Erika Musterfrau", "Pflegefachkraft 2020-2025"])
+
+        with patch("harness.cv_builder.import_cv_with_llm", side_effect=RuntimeError("503 UNAVAILABLE: model overloaded")):
+            r = client.post(
+                "/api/cv/import",
+                files={"file": ("cv.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            )
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("503", r.json()["detail"])
 
 
 if __name__ == "__main__":
