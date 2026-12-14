@@ -560,7 +560,7 @@ PROJECT_BLOCKS = {
 \end{cvitems}""",
     "ml-fairness-auditor": r"""\textbf{ML Fairness Auditing Framework} $\mid$ \textit{Python, NumPy, Pandas, Pytest, Clean Code} \hfill \textbf{Studienprojekt}
 \begin{cvitems}
-    \item Implementierung eines modularen Auditing-Systems zur Messung algorithmischer Fairness auf US-Census-Einkommensdaten (ACS Income).
+    \item Implementierung eines modularen Auditing-Systems zur Messung algorithmischer Fairness auf US-Census-Einkommens\-daten (ACS Income).
     \item Eigenhändige mathematische Umsetzung zentraler Group-Fairness-Metriken (Disparate Impact, Equalized Odds) \textbf{from scratch} ohne Fremdbibliotheken inklusive Test-Suite.
 \end{cvitems}""",
     "virtual-filesystem-schedulers": r"""\textbf{Virtuelles Dateisystem \& CPU-Scheduling-Suite} $\mid$ \textit{C, POSIX, Linux, Makefile} \hfill \textbf{Studienprojekt}
@@ -757,7 +757,8 @@ def render_cv_tex(
         contact_lines.append(r" $\cdot$ ".join(contact_web))
     contact_block = r"\\[2pt]".join(contact_lines)
 
-    header_body = rf"""    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
+    header_body = rf"""    \raggedright
+    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
     {subtitle_line}
     \small
     {contact_block}"""
@@ -853,7 +854,7 @@ def render_cv_tex(
 
 \newenvironment{{cvitems}}{{%
   \begin{{list}}{{\labelitemi}}{{%
-    \setlength{{\topsep}}{{1.5pt}}%
+    \setlength{{\topsep}}{{2pt}}%
     \setlength{{\partopsep}}{{0pt}}%
     \setlength{{\itemsep}}{{1.2pt}}%
     \setlength{{\parsep}}{{0pt}}%
@@ -861,7 +862,7 @@ def render_cv_tex(
   }}%
 }}{{%
   \end{{list}}%
-  \vspace{{5pt}}%
+  \vspace{{6pt}}%
 }}
 
 \begin{{document}}
