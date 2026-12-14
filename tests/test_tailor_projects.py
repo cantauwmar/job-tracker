@@ -333,14 +333,27 @@ class TestCoverLetterPdfLatexCompile(unittest.TestCase):
             "university": "TU Berlin",
             "study_focus": r"Algorithmen \& Datenstrukturen",
             "skills_languages": "Python, C",
-            "projects": [{"title": "CAAT", "tech": "Python", "year": "2026", "bullets": ["FastAPI"]}],
+            "github_url": "https://github.com/erika_muster",
+            "portfolio_url": "https://erika.example.com",
+            "projects": [
+                {"title": "CAAT", "tech": "Python", "year": "2026", "bullets": ["FastAPI"]},
+                {"title": "Tracker", "tech": "SQL", "year": "2025", "bullets": ["SQLite"]},
+            ],
         }
         tex = tailor.render_cv_tex(profile_override=prof)
         self.assertNotIn(r"\textbackslash{}", tex)
         self.assertIn(r"\cvsection{Ausbildung}", tex)
         self.assertIn(r"\cvsection{Ausgewählte Projekte}", tex)
+        self.assertIn(r"\mbox{GitHub:~\href{", tex)
         self.assertNotIn(r"Aus- \& Weiterbildung", tex)
         self.assertNotIn(r"Projekte \& Engagement", tex)
+        if shutil.which("pdflatex"):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tex_path = os.path.join(tmpdir, "cv.tex")
+                with open(tex_path, "w", encoding="utf-8") as f:
+                    f.write(tex)
+                pdf_path = tailor.compile_latex(tex_path, tmpdir)
+                self.assertTrue(os.path.isfile(pdf_path))
 
 
 if __name__ == "__main__":

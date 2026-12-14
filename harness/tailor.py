@@ -553,22 +553,22 @@ Mit freundlichen Grüßen,\\[24pt]
 
 
 PROJECT_BLOCKS = {
-    "job-tracker": r"""\textbf{Werkstudent Job- \& Pipeline-Tracker} $\mid$ \textit{FastAPI, SQLite, SQLAlchemy, Pydantic, REST API} \hfill \textbf{2026}\\
+    "job-tracker": r"""\textbf{Werkstudent Job- \& Pipeline-Tracker} $\mid$ \textit{FastAPI, SQLite, SQLAlchemy, Pydantic, REST API} \hfill \textbf{2026}
 \begin{cvitems}
     \item Konzeption und Fullstack-Implementierung einer schlanken Webanwendung zur Verwaltung und statistischen Auswertung von Bewerbungsprozessen (Conversion Rates, Gehaltsmetriken).
     \item Modulare Backend-Architektur mit FastAPI, Pydantic-Schemas und SQLite-Persistenz via SQLAlchemy ORM sowie interaktivem Dashboard.
 \end{cvitems}""",
-    "ml-fairness-auditor": r"""\textbf{ML Fairness Auditing Framework} $\mid$ \textit{Python, NumPy, Pandas, Pytest, Clean Code} \hfill \textbf{Studienprojekt}\\
+    "ml-fairness-auditor": r"""\textbf{ML Fairness Auditing Framework} $\mid$ \textit{Python, NumPy, Pandas, Pytest, Clean Code} \hfill \textbf{Studienprojekt}
 \begin{cvitems}
     \item Implementierung eines modularen Auditing-Systems zur Messung algorithmischer Fairness auf US-Census-Einkommensdaten (ACS Income).
     \item Eigenhändige mathematische Umsetzung zentraler Group-Fairness-Metriken (Disparate Impact, Equalized Odds) \textbf{from scratch} ohne Fremdbibliotheken inklusive Test-Suite.
 \end{cvitems}""",
-    "virtual-filesystem-schedulers": r"""\textbf{Virtuelles Dateisystem \& CPU-Scheduling-Suite} $\mid$ \textit{C, POSIX, Linux, Makefile} \hfill \textbf{Studienprojekt}\\
+    "virtual-filesystem-schedulers": r"""\textbf{Virtuelles Dateisystem \& CPU-Scheduling-Suite} $\mid$ \textit{C, POSIX, Linux, Makefile} \hfill \textbf{Studienprojekt}
 \begin{cvitems}
     \item Entwicklung eines dateibasierten In-Memory-Dateisystems mit Verzeichnisverwaltung und Block-Allokation in C.
     \item Implementierung klassischer CPU-Scheduling-Algorithmen (Round Robin, FCFS, Shortest Remaining Time First, Multilevel Feedback Queue).
 \end{cvitems}""",
-    "ubongo-online": r"""\textbf{Polyomino Online Duel (Web \& Android App)} $\mid$ \textit{JavaScript, WebRTC P2P, HTML5/CSS3, Capacitor} \hfill \textbf{2026}\\
+    "ubongo-online": r"""\textbf{Polyomino Online Duel (Web \& Android App)} $\mid$ \textit{JavaScript, WebRTC P2P, HTML5/CSS3, Capacitor} \hfill \textbf{2026}
 \begin{cvitems}
     \item Entwicklung einer plattformübergreifenden Multiplayer-Puzzle-App (Ubongo-inspiriertes Fan-Projekt) als PWA und Android-APK.
     \item Implementierung eines deterministischen Seed-Generators sowie einer serverlosen Echtzeit-Direktverbindung über WebRTC DataChannels.
@@ -598,7 +598,7 @@ def build_project_block(key: str, all_projects: List[dict]) -> str:
                     items_tex = "\n".join(f"    \\item {escape_latex(str(b))}" for b in bullets if str(b).strip())
                 else:
                     items_tex = f"    \\item {escape_latex(p.get('summary') or title_tex)}"
-                return rf"""\textbf{{{title_tex}}} $\mid$ \textit{{{tech_tex}}} \hfill \textbf{{{year_tex}}}\\
+                return rf"""\textbf{{{title_tex}}} $\mid$ \textit{{{tech_tex}}} \hfill \textbf{{{year_tex}}}
 \begin{{cvitems}}
 {items_tex}
 \end{{cvitems}}"""
@@ -636,12 +636,12 @@ def _build_experience_tex(profile: dict) -> str:
         meta_right = " · ".join(x for x in (item["location"], item["period"]) if x)
         org_part = rf" $\mid$ \textit{{{org}}}" if org else ""
         right_part = rf" \hfill \textbf{{{escape_latex(meta_right)}}}" if meta_right else ""
-        header = rf"\textbf{{{role}}}{org_part}{right_part}\\"
+        header = rf"\textbf{{{role}}}{org_part}{right_part}"
         bullets = "".join(f"\n    \\item {escape_latex(b)}" for b in item["bullets"])
         if bullets:
             blocks.append(f"{header}\n\\begin{{cvitems}}{bullets}\n\\end{{cvitems}}")
         else:
-            blocks.append(f"{header}[2pt]")
+            blocks.append(f"{header}\\\\[2pt]")
     return "\n\n".join(blocks)
 
 
@@ -735,23 +735,27 @@ def render_cv_tex(
     drivers_tex = escape_latex(profile.get("drivers_license", ""))
 
     contact_top = r" $\cdot$ ".join(x for x in (addr_tex, phone_tex) if x)
-    contact_links: List[str] = []
+    contact_mid: List[str] = []
     if email_raw:
-        contact_links.append(rf"E-Mail: \href{{mailto:{email_raw}}}{{{email_tex}}}")
+        contact_mid.append(rf"\mbox{{E-Mail:~\href{{mailto:{email_raw}}}{{{email_tex}}}}}")
+    if drivers_tex:
+        contact_mid.append(rf"\mbox{{Mobilität:~{drivers_tex}}}")
+
+    contact_web: List[str] = []
     if portfolio_raw:
         disp = escape_latex(profile.get("portfolio_display") or portfolio_raw)
-        contact_links.append(rf"Profil: \href{{{portfolio_raw}}}{{{disp}}}")
+        contact_web.append(rf"\mbox{{Profil:~\href{{{portfolio_raw}}}{{{disp}}}}}")
     if github_raw and (preset.get("show_github") or not portfolio_raw):
-        contact_links.append(rf"GitHub: \href{{{github_raw}}}{{{escape_latex(github_raw)}}}")
-    if drivers_tex:
-        contact_links.append(rf"Mobilität: {drivers_tex}")
+        contact_web.append(rf"\mbox{{GitHub:~\href{{{github_raw}}}{{{escape_latex(github_raw)}}}}}")
 
     contact_lines = []
     if contact_top:
         contact_lines.append(contact_top)
-    if contact_links:
-        contact_lines.append(r" $\cdot$ ".join(contact_links))
-    contact_block = r"\\".join(contact_lines)
+    if contact_mid:
+        contact_lines.append(r" $\cdot$ ".join(contact_mid))
+    if contact_web:
+        contact_lines.append(r" $\cdot$ ".join(contact_web))
+    contact_block = r"\\[2pt]".join(contact_lines)
 
     header_body = rf"""    {{\huge \textbf{{\color{{primary}}{name_tex}}}}}\\[4pt]
     {subtitle_line}
@@ -849,7 +853,7 @@ def render_cv_tex(
 
 \newenvironment{{cvitems}}{{%
   \begin{{list}}{{\labelitemi}}{{%
-    \setlength{{\topsep}}{{1pt}}%
+    \setlength{{\topsep}}{{1.5pt}}%
     \setlength{{\partopsep}}{{0pt}}%
     \setlength{{\itemsep}}{{1.2pt}}%
     \setlength{{\parsep}}{{0pt}}%
@@ -857,7 +861,7 @@ def render_cv_tex(
   }}%
 }}{{%
   \end{{list}}%
-  \vspace{{1pt}}%
+  \vspace{{5pt}}%
 }}
 
 \begin{{document}}
