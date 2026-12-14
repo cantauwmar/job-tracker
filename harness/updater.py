@@ -117,6 +117,22 @@ def get_local_version() -> str:
     return "unknown"
 
 
+def _is_git_ancestor(sha: str) -> bool:
+    if not sha or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
+        return False
+    try:
+        res = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", sha, "HEAD"],
+            cwd=BASE_DIR,
+            stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            timeout=3,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def check_for_updates(timeout: int = 6) -> Dict[str, Any]:
     local_sha = get_local_version()
     branch = _get_target_branch()
@@ -130,7 +146,8 @@ def check_for_updates(timeout: int = 6) -> Dict[str, Any]:
             data = json.loads(resp.read().decode("utf-8"))
         remote_sha = str(data.get("sha") or "").strip()
         msg = str((data.get("commit") or {}).get("message") or "").splitlines()[0].strip()
-        update_available = bool(remote_sha and local_sha != remote_sha)
+        already_has_remote = bool(remote_sha and (local_sha == remote_sha or _is_git_ancestor(remote_sha)))
+        update_available = bool(remote_sha and not already_has_remote)
         return {
             "ok": True,
             "branch": branch,
@@ -156,6 +173,13 @@ def apply_update(timeout: int = 30) -> Dict[str, Any]:
     check = check_for_updates(timeout=10)
     remote_sha = check.get("remote_sha") or ""
     branch = check.get("branch") or _get_target_branch()
+    if check.get("ok") and not check.get("update_available"):
+        return {
+            "status": "ok",
+            "updated_files": 0,
+            "new_version": check.get("local_short") or "aktuell",
+            "restart_required": False,
+        }
     archive_zip = f"https://github.com/{DEFAULT_REPO}/archive/refs/heads/{branch}.zip"
 
     req = urllib.request.Request(archive_zip, headers={"User-Agent": "CAAT-Updater/1.0"})
