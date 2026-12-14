@@ -213,8 +213,18 @@ _LATEX_ESCAPE_MAP = {
     "}": r"\}",
     "~": r"\textasciitilde{}",
     "^": r"\textasciicircum{}",
+    "\u02da": r"\textdegree{}",   # U+02DA ˚ (z. B. 1KOMMA5˚)
+    "\u00b0": r"\textdegree{}",   # U+00B0 °
+    "\u2122": r"\texttrademark{}",
+    "\u00ae": r"\textregistered{}",
+    "\u00a9": r"\copyright{}",
+    "\u2026": r"\dots{}",
+    "\u2022": r"\textbullet{}",
+    "\u2011": "-",
+    "\u00a0": " ",
+    "\u202f": " ",
 }
-_LATEX_ESCAPE_RE = re.compile(r"[\\&%$#_{}~^]")
+_LATEX_ESCAPE_RE = re.compile(r"[\\&%$#_{}~^\u02da\u00b0\u2122\u00ae\u00a9\u2026\u2022\u2011\u00a0\u202f]")
 
 
 def escape_latex(text: str) -> str:

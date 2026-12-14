@@ -288,13 +288,13 @@ class TestCoverLetterPdfLatexCompile(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pdflatex"), "pdflatex not installed")
     def test_render_cover_letter_tex_compiles_for_general_and_it_presets(self):
         app = tailor.TailoredApplication(
-            recipient_company="Beispiel & Co. GmbH",
+            recipient_company="1KOMMA5\u02da & Co. GmbH",
             recipient_contact="Frau Dr. Müller",
             recipient_city_line="München",
             subject="Bewerbung (100%)",
             salutation="Sehr geehrte Frau Dr. Müller,",
             paragraph_1_hook="mit meiner Erfahrung in **SAP & DATEV**...",
-            paragraph_2_tech="Details: $HOME / ~user / ^2 / {a}.",
+            paragraph_2_tech="Details: $HOME / ~user / ^2 / {a} / 20°C…",
             paragraph_3_experience="Darüber hinaus...",
             paragraph_4_closing="Ich freue mich auf ein Gespräch.",
             project_order=[],
